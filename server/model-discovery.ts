@@ -43,7 +43,7 @@ async function credentialFor(
   kind: "llm" | "stt",
   getKey: GetKey,
 ): Promise<Credential> {
-  const option = providerCatalog()[kind].find((p) => p.id === provider);
+  const option = providerCatalog(true)[kind].find((p) => p.id === provider);
   if (option?.auth === "none") return { oauth: false };
   const key =
     option?.auth === "oauth" ? undefined : (await getKey(provider))?.trim();
@@ -258,7 +258,7 @@ async function discover(
   force: boolean,
   suppliedAuth?: Credential,
 ): Promise<Entry> {
-  const option = providerCatalog()[kind].find((p) => p.id === provider);
+  const option = providerCatalog(true)[kind].find((p) => p.id === provider);
   if (!option) throw new Error("Choose a supported model provider.");
   const fallback = (message: string, unavailable = false): Entry => ({
     result: {
@@ -273,7 +273,7 @@ async function discover(
   });
   if (provider === "local")
     return fallback(
-      "Bundled Whisper sizes; weights download when first used. This is not a list of installed models.",
+      "Ultra and Redux run locally with Nemotron 3 speaker labels. Prepare local AI downloads the selected model; this list does not indicate installed models.",
     );
   let auth: Credential;
   try {

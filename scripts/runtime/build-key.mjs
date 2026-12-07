@@ -5,6 +5,11 @@ export async function runtimeBuildKey(root) {
   const hash = createHash("sha256");
   for (const relative of [
     "scripts/prepare-runtime.mjs",
+    "scripts/build-speech.mjs",
+    "native/speech/Package.swift",
+    "native/speech/Sources/NoteThisSpeech/Main.swift",
+    "native/speech/Sources/NoteThisSpeech/Transcript.swift",
+    "native/speech/README.md",
     "scripts/runtime/build-key.mjs",
     "scripts/runtime/verify-runtime.mjs",
     "scripts/runtime/test-audio.mjs",

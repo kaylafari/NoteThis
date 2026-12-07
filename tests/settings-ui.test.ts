@@ -15,7 +15,7 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
   try {
     const catalog = providerCatalog();
     const settings = {
-      stt: { provider: "local", model: "base", language: "" },
+      stt: { provider: "local", model: "ultra", language: "" },
       llm: { provider: "ollama", model: "qwen3:0.6b", baseUrl: "" },
       local: {
         whisperModel: "base",
@@ -43,6 +43,7 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
     const run = async function (catalog: any, initialSettings: any) {
       const w = window as any;
       const passed: string[] = [];
+      const openaiName = catalog.llm.find((p: any) => p.id === "openai").name;
       const calls: { url: string; method: string; body: any }[] = [];
       let persisted = structuredClone(initialSettings);
       let auth: any = null;
@@ -156,6 +157,30 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
         const method = options.method || "GET";
         const body = options.body ? JSON.parse(options.body) : undefined;
         calls.push({ url, method, body });
+        if (url === "/api/speech-runtime")
+          return response({
+            backend: "coreml",
+            platform: "darwin",
+            arch: "arm64",
+            description: "Apple Neural Engine acceleration",
+            diarizationMb: 190,
+            models: [
+              {
+                id: "ultra",
+                name: "Ultra",
+                downloadMb: 630,
+                totalMb: 820,
+                description: "Better accuracy",
+              },
+              {
+                id: "redux",
+                name: "Redux",
+                downloadMb: 220,
+                totalMb: 410,
+                description: "Less storage",
+              },
+            ],
+          });
         if (url.startsWith("/api/providers/") && url.endsWith("/models")) {
           const provider = decodeURIComponent(url.split("/")[3]);
           const kind = body.kind;
@@ -269,11 +294,8 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
         "Settings opening discovers installed local models",
       );
       await check(
-        () =>
-          document
-            .querySelector('[aria-label="speech model availability"]')
-            ?.textContent?.includes("Bundled suggestions"),
-        "Bundled model suggestions explicitly mark unverified access",
+        () => text().includes("Nemotron 3"),
+        "Speech choice explains automatic speaker labeling",
       );
       await check(
         () =>
@@ -312,19 +334,25 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
           diagramsToggle().disabled,
         "Summary diagram generation defaults off without an available adapter",
       );
-      for (const provider of catalog.stt) {
-        await set(input("Speech provider"), provider.id);
-        await check(
-          () => input("Speech model").value === (provider.models[0] || ""),
-          `Speech selection updates model: ${provider.id}`,
+      await check(
+        () => !input("Speech provider"),
+        "Speech has no cloud provider picker",
+      );
+      await check(() => {
+        const options = (input("Speech model") as unknown as HTMLSelectElement)
+          .options;
+        return (
+          options.length === 2 &&
+          options[0].value === "ultra" &&
+          options[1].value === "redux"
         );
-        await check(
-          () =>
-            document.querySelectorAll("input[type=password]").length ===
-            (provider.auth === "none" ? 0 : 1),
-          `Speech credential field matches provider: ${provider.id}`,
-        );
-      }
+      }, "Exactly Ultra and Redux are offered");
+      await set(input("Speech model"), "redux");
+      await check(
+        () =>
+          text().includes("410 MB") && text().includes("Apple Neural Engine"),
+        "Speech sizes include diarization and describe detected acceleration",
+      );
       for (const provider of catalog.llm) {
         await set(input("Language model provider"), provider.id);
         await check(
@@ -343,10 +371,9 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
         );
         await click("Cancel sign-in");
       }
-      await set(input("Speech provider"), "openai");
-      await set(input("Language model provider"), "ollama");
+      await set(input("Language model provider"), "openai");
       const removal = document.querySelector(
-        '[aria-label="Remove saved OpenAI API key"]',
+        `[aria-label="Remove saved ${openaiName} API key"]`,
       ) as HTMLButtonElement;
       removal.click();
       await wait();
@@ -356,11 +383,13 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
       );
       await check(
         () =>
-          !document.querySelector('[aria-label="Remove saved OpenAI API key"]'),
+          !document.querySelector(
+            `[aria-label="Remove saved ${openaiName} API key"]`,
+          ),
         "Removed key badge disappears",
       );
-      await set(field("OpenAI"), "  synthetic-key  ");
-      await set(input("Speech model"), " whisper-1 ");
+      await set(field(openaiName), "  synthetic-key  ");
+      await set(input("Language model"), " test-model ");
       await click("Save preferences");
       const saved = calls
         .filter((call) => call.url === "/api/settings")
@@ -368,14 +397,21 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
       await check(
         () =>
           saved.body.apiKeys.openai === "synthetic-key" &&
-          saved.body.stt.model === "whisper-1",
+          saved.body.stt.model === "redux" &&
+          saved.body.llm.model === "test-model",
         "Save trims model and API key",
       );
       await check(
         () => text().includes("Preferences saved"),
         "Save success is visible",
       );
-      await set(field("Language"), "en");
+      await check(
+        () =>
+          text().includes("Automatic language detection") &&
+          !document.querySelector(".language-field input"),
+        "Language is detected automatically without an unsupported override",
+      );
+      await set(input("Speech model"), "ultra");
       await check(
         () => !text().includes("Preferences saved"),
         "Editing settings clears saved status",
@@ -908,21 +944,21 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
           !text().includes("Browser account connected"),
         "Disconnect clears connected state",
       );
-      await set(input("Speech provider"), "openai");
-      discoveryOverrides.set("stt:openai", {
+      await set(input("Language model provider"), "openai");
+      discoveryOverrides.set("llm:openai", {
         source: "account",
-        models: ["speech-account-new"],
+        models: ["language-account-new"],
         message: "Synthetic new API key account models",
       });
       const beforeKeyDiscovery = calls.filter(
         (call) =>
           call.url === "/api/providers/openai/models" &&
-          call.body.kind === "stt",
+          call.body.kind === "llm",
       ).length;
-      await set(field("OpenAI"), "synthetic-replacement-key");
+      await set(field(openaiName), "synthetic-replacement-key");
       (
         document.querySelector(
-          '[aria-label="Save OpenAI API key"]',
+          `[aria-label="Save ${openaiName} API key"]`,
         ) as HTMLButtonElement
       ).click();
       await check(
@@ -930,17 +966,17 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
           calls.filter(
             (call) =>
               call.url === "/api/providers/openai/models" &&
-              call.body.kind === "stt",
+              call.body.kind === "llm",
           ).length > beforeKeyDiscovery,
         "Replacing an already-configured API key refreshes its model list",
       );
       await check(
         () =>
-          Array.from(document.querySelectorAll("#stt-models option")).some(
+          Array.from(document.querySelectorAll("#llm-models option")).some(
             (option) =>
-              (option as HTMLOptionElement).value === "speech-account-new",
+              (option as HTMLOptionElement).value === "language-account-new",
           ),
-        "Credential refresh replaces speech suggestions with account results",
+        "Credential refresh replaces language suggestions with account results",
       );
       await check(
         () =>
@@ -948,7 +984,7 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
             .filter(
               (call) =>
                 call.url === "/api/providers/openai/models" &&
-                call.body.kind === "stt",
+                call.body.kind === "llm",
             )
             .at(-1)?.body.force === true,
         "Credential replacement bypasses stale discovery cache",
@@ -956,6 +992,7 @@ test("provider settings, native handoff feedback, and OAuth lifecycle work in re
       const otherProvider = catalog.llm.find(
         (provider: any) =>
           provider.id !== oauthProvider.id &&
+          provider.id !== "openai" &&
           provider.id !== "ollama" &&
           provider.auth === "api-key",
       );

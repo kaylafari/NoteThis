@@ -1,3 +1,4 @@
+import { speechCommand } from "./speech-runtime.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +9,7 @@ export type LocalSetupStatus = {
   state: "idle" | "running" | "ready" | "error";
   stage: string;
   message: string;
+  model?: string;
 };
 const OLLAMA_URL = "http://127.0.0.1:11434";
 const CHAT_MODEL = "qwen3:0.6b";
@@ -15,7 +17,7 @@ const idle: LocalSetupStatus = {
   state: "idle",
   stage: "not-started",
   message:
-    "Prepare Whisper base and Qwen3 0.6B for private, local transcription and meeting notes.",
+    "Prepare your selected Parakeet model, Nemotron 3 speaker labels, and Qwen3 meeting notes.",
 };
 const interrupted: LocalSetupStatus = {
   state: "error",
@@ -23,9 +25,6 @@ const interrupted: LocalSetupStatus = {
   message:
     "Local AI preparation was interrupted. Select Prepare local AI to resume safely.",
 };
-const whisperCode = (download: boolean) =>
-  `from faster_whisper import WhisperModel\nWhisperModel('base', device='cpu', compute_type='int8', cpu_threads=2, local_files_only=${download ? "False" : "True"})\n`;
-
 /** Defaults follow the bundle; an explicitly selected Python remains unchanged. */
 export function resolvePythonPath(
   configured: string | undefined,
@@ -179,6 +178,7 @@ export type LocalSetupOptions = {
   runtimeDir?: string;
   projectDir?: string;
   pythonPath: () => Promise<string>;
+  speechModel?: () => Promise<string>;
   dependencies?: Partial<SetupDependencies>;
 };
 export function createLocalSetup(options: LocalSetupOptions) {
@@ -186,6 +186,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
   const lifetime = new AbortController();
   const filename = path.join(options.dataDir, "local-setup.json");
   let current: LocalSetupStatus = { ...idle };
+  let selectedModel = "ultra";
   let active: Promise<void> | undefined;
   let checking: Promise<void> | undefined;
   let initialized = false;
@@ -212,6 +213,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
   delete env.HF_TOKEN;
   delete env.HUGGING_FACE_HUB_TOKEN;
   function update(status: LocalSetupStatus, persist = true) {
+    status = { ...status, model: selectedModel };
     current = status;
     if (persist)
       writes = writes
@@ -307,6 +309,25 @@ export function createLocalSetup(options: LocalSetupOptions) {
     });
     return starting;
   }
+  async function speech(
+    mode: "probe" | "check" | "prepare",
+    model = selectedModel,
+  ) {
+    const invocation = speechCommand(
+      {
+        model,
+        dataDir: options.dataDir,
+        runtimeDir: options.runtimeDir,
+        pythonPath: await options.pythonPath(),
+      },
+      mode,
+    );
+    await command(
+      invocation.command,
+      invocation.args,
+      mode === "prepare" ? 45 * 60_000 : mode === "check" ? 120_000 : 20_000,
+    );
+  }
   async function checkReady() {
     const models = await tags();
     if (
@@ -315,7 +336,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
       )
     )
       return false;
-    await command(await python(), ["-c", whisperCode(false)], 60_000);
+    await speech("check");
     await command(bin("ffmpeg"), ["-version"]);
     await command(bin("ffprobe"), ["-version"]);
     return true;
@@ -324,6 +345,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
     if (initialized) return;
     if (checking) return checking;
     checking = (async () => {
+      selectedModel = (await options.speechModel?.()) ?? "ultra";
       try {
         const saved = JSON.parse(
           await readFile(filename, "utf8"),
@@ -336,14 +358,15 @@ export function createLocalSetup(options: LocalSetupOptions) {
             message:
               "Local AI preparation did not finish. Select Prepare local AI to retry.",
           };
-        else if (saved?.state === "ready") {
+        else if (saved?.state === "ready" && saved.model === selectedModel) {
           try {
             await ensureService();
             if (await checkReady())
               current = {
                 state: "ready",
                 stage: "complete",
-                message: "Whisper base and Qwen3 0.6B are ready for local use.",
+                message: `Parakeet ${selectedModel === "ultra" ? "Ultra" : "Redux"}, Nemotron 3, and Qwen3 are ready for local use.`,
+                model: selectedModel,
               };
             else
               update({
@@ -456,11 +479,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
         stage: "runtime",
         message: "Checking the local audio and AI runtime…",
       });
-      const interpreter = await python();
-      await command(interpreter, [
-        "-c",
-        "import faster_whisper, av, ctranslate2",
-      ]);
+      await speech("probe");
       await command(bin("ffmpeg"), ["-version"]);
       await command(bin("ffprobe"), ["-version"]);
       update({
@@ -472,14 +491,13 @@ export function createLocalSetup(options: LocalSetupOptions) {
       update({
         state: "running",
         stage: "speech-model",
-        message:
-          "Preparing Whisper base. The first download may take a few minutes…",
+        message: `Preparing Parakeet ${selectedModel === "ultra" ? "Ultra" : "Redux"} and Nemotron 3. The first download may take a few minutes…`,
       });
       try {
-        await command(interpreter, ["-c", whisperCode(false)], 60_000);
+        await speech("check");
       } catch {
         lifetime.signal.throwIfAborted();
-        await command(interpreter, ["-c", whisperCode(true)], 45 * 60_000);
+        await speech("prepare");
       }
       update({
         state: "running",
@@ -495,7 +513,8 @@ export function createLocalSetup(options: LocalSetupOptions) {
       update({
         state: "running",
         stage: "verify",
-        message: "Verifying both local models…",
+        message:
+          "Verifying transcription, speaker labels, and meeting notes models…",
       });
       if (!(await checkReady()))
         throw new Error(
@@ -504,7 +523,8 @@ export function createLocalSetup(options: LocalSetupOptions) {
       update({
         state: "ready",
         stage: "complete",
-        message: "Whisper base and Qwen3 0.6B are ready for local use.",
+        message: `Parakeet ${selectedModel === "ultra" ? "Ultra" : "Redux"}, Nemotron 3, and Qwen3 are ready for local use.`,
+        model: selectedModel,
       });
     } catch (error) {
       update(
@@ -525,15 +545,26 @@ export function createLocalSetup(options: LocalSetupOptions) {
   return {
     async status() {
       await initialize();
+      const model = (await options.speechModel?.()) ?? "ultra";
+      if (!active && current.state === "ready" && current.model !== model) {
+        selectedModel = model;
+        update({
+          ...idle,
+          message:
+            "Your transcription choice changed. Prepare local AI to download and verify the selected model.",
+        });
+      }
       return { ...current };
     },
     async start() {
       await initialize();
+      const nextModel = (await options.speechModel?.()) ?? "ultra";
       // A terminal status is visible before its final disk write finishes.
       // Honor Retry during that write instead of silently returning the old error.
       if (active && current.state !== "running") await active;
       if (closed) return { ...interrupted };
       if (active || current.state === "running") return { ...current };
+      selectedModel = nextModel;
       // Always verify again on an explicit request; a previous marker is not proof.
       update({
         state: "running",

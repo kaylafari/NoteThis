@@ -149,23 +149,10 @@ describe("timestamp integrity", () => {
 });
 
 describe("catalog and endpoint validation", () => {
-  it("contains every current OpenClaw batch speech provider and real browser flows", () => {
+  it("offers only the two local speech choices and preserves browser LLM flows", () => {
     const catalog = providerCatalog();
-    expect(catalog.stt.map((p) => p.id)).toEqual(
-      expect.arrayContaining([
-        "local",
-        "openai",
-        "groq",
-        "deepgram",
-        "elevenlabs",
-        "mistral",
-        "google",
-        "deepinfra",
-        "openrouter",
-        "senseaudio",
-        "xai",
-      ]),
-    );
+    expect(catalog.stt.map((p) => p.id)).toEqual(["local"]);
+    expect(catalog.stt[0].models).toEqual(["ultra", "redux"]);
     expect(catalog.llm.find((p) => p.id === "openai-codex")?.auth).toBe(
       "oauth",
     );

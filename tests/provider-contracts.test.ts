@@ -26,7 +26,7 @@ const endpoints: Record<string, string> = {
   senseaudio: "https://api.senseaudio.cn/v1/audio/transcriptions",
   xai: "https://api.x.ai/v1/stt",
 };
-const variants = providerCatalog()
+const variants = providerCatalog(true)
   .stt.filter((p) => p.id !== "local")
   .flatMap((p) => p.models.map((model) => ({ provider: p.id, model })));
 const response = (provider: string, model: string): unknown => {

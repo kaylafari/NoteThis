@@ -62,6 +62,7 @@ import type {
 } from "../shared/types";
 import { api } from "./api";
 import { HelpContent, LocalPreparation } from "./Help";
+import { SpeechModelChoice } from "./SpeechModelChoice";
 import { LatexSummary } from "./LatexSummary";
 import { exportLatexMeeting } from "../shared/latex";
 import { openExternalLink } from "./external-links";
@@ -196,6 +197,31 @@ export function OnboardingWelcome({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const completing = useRef(false);
+  const [preparing, setPreparing] = useState(false);
+  const [speechModel, setSpeechModel] = useState<"ultra" | "redux">("ultra");
+  const chosen = useRef(false);
+  useEffect(() => {
+    if (!visible) return;
+    let canceled = false;
+    api
+      .settings()
+      .then((settings) => {
+        if (!canceled && !chosen.current)
+          setSpeechModel(settings.stt.model === "redux" ? "redux" : "ultra");
+      })
+      .catch(() => {});
+    return () => {
+      canceled = true;
+    };
+  }, [visible]);
+  async function saveSpeechChoice() {
+    const current = await api.settings();
+    if (current.stt.provider !== "local" || current.stt.model !== speechModel)
+      await api.saveSettings({
+        stt: { provider: "local", model: speechModel, language: "" },
+      });
+    await onLocalReady?.();
+  }
   useEffect(() => {
     let canceled = false;
     api
@@ -214,6 +240,7 @@ export function OnboardingWelcome({
     setBusy(true);
     setError("");
     try {
+      await saveSpeechChoice();
       const result = await api.completeOnboarding();
       if (result?.completed !== true)
         throw new Error(
@@ -238,7 +265,34 @@ export function OnboardingWelcome({
       wide
     >
       <div className="welcome-body">
+        <section className="help-account">
+          <h3>Choose your transcription model</h3>
+          <p>
+            Would you prefer the bigger model for better accuracy, or the
+            smaller model to save storage?
+          </p>
+          <SpeechModelChoice
+            value={speechModel}
+            disabled={busy || preparing}
+            onChange={(model) => {
+              chosen.current = true;
+              setSpeechModel(model);
+            }}
+          />
+        </section>
         <HelpContent
+          beforePrepare={async () => {
+            const runtime = await api.speechRuntime();
+            const selected = runtime.models.find(
+              (model) => model.id === speechModel,
+            );
+            if (selected?.supported === false)
+              throw new Error(
+                selected.unavailableReason || runtime.description,
+              );
+            await saveSpeechChoice();
+          }}
+          onPreparationRunningChange={setPreparing}
           onLocalReady={onLocalReady}
           onOpenModels={
             onOpenModels
@@ -256,7 +310,10 @@ export function OnboardingWelcome({
               {error}
             </p>
           )}
-          <span>Find this guide later in Settings → Help & tips.</span>
+          <span>
+            You can prepare models later in Settings → Local setup. Find this
+            guide in Help & tips.
+          </span>
         </div>
         <button
           className="button primary"
@@ -2643,9 +2700,6 @@ export function SettingsModal({
   const authOperation = useRef(false);
   const sessionId = useRef<string | null>(null);
   const authPanel = useRef<HTMLDivElement>(null);
-  const stt = catalog.stt.find(
-    (provider) => provider.id === draft.stt.provider,
-  );
   const llm = catalog.llm.find(
     (provider) => provider.id === draft.llm.provider,
   );
@@ -2654,11 +2708,6 @@ export function SettingsModal({
     draft.oauthConnections,
     credentialRevision,
   ]);
-  const speechModels = useProviderModels(
-    draft.stt.provider,
-    "stt",
-    credentialSignal,
-  );
   const languageModels = useProviderModels(
     draft.llm.provider,
     "llm",
@@ -2723,13 +2772,7 @@ export function SettingsModal({
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (
-      busy ||
-      authOperation.current ||
-      speechModels.loading ||
-      languageModels.loading
-    )
-      return;
+    if (busy || authOperation.current || languageModels.loading) return;
     setBusy(true);
     setSaved(false);
     setError("");
@@ -2737,7 +2780,7 @@ export function SettingsModal({
       const stt = {
         ...draft.stt,
         model: draft.stt.model.trim(),
-        language: draft.stt.language.trim(),
+        language: "",
       };
       const llm = {
         ...draft.llm,
@@ -2756,7 +2799,6 @@ export function SettingsModal({
           "Choose both a speech model and a language model before saving.",
         );
       for (const [discovery, model, label] of [
-        [speechModels, stt.model, "speech"],
         [languageModels, llm.model, "language"],
       ] as const) {
         if (
@@ -3044,7 +3086,7 @@ export function SettingsModal({
   );
   const keyProviders = [
     ...new Map(
-      [stt, llm]
+      [llm]
         .filter(
           (p) => p && (p.auth === "api-key" || p.auth === "api-key-or-oauth"),
         )
@@ -3110,116 +3152,20 @@ export function SettingsModal({
                     </p>
                   </div>
                 </div>
-                <div className="form-grid">
-                  <label className="field">
-                    Provider
-                    <select
-                      aria-label="Speech provider"
-                      value={draft.stt.provider}
-                      onChange={(e) => {
-                        const provider = catalog.stt.find(
-                          (p) => p.id === e.target.value,
-                        )!;
-                        setDraft({
-                          ...draft,
-                          stt: {
-                            ...draft.stt,
-                            provider: provider.id,
-                            model: provider.models[0] || "",
-                          },
-                        });
-                        setSaved(false);
-                      }}
-                    >
-                      {catalog.stt.map((provider) => (
-                        <option key={provider.id} value={provider.id}>
-                          {provider.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="field">
-                    Model
-                    {speechModels.info?.source === "account" ? (
-                      <select
-                        aria-label="Speech model"
-                        value={draft.stt.model}
-                        required
-                        onChange={(event) => {
-                          setDraft({
-                            ...draft,
-                            stt: { ...draft.stt, model: event.target.value },
-                          });
-                          setSaved(false);
-                        }}
-                      >
-                        <option value="" disabled>
-                          Choose a model from your account
-                        </option>
-                        {draft.stt.model &&
-                          !speechModels.info.models.includes(
-                            draft.stt.model,
-                          ) && (
-                            <option value={draft.stt.model} disabled>
-                              {draft.stt.model} (not in current list)
-                            </option>
-                          )}
-                        {speechModels.info.models.map((model) => (
-                          <option key={model} value={model}>
-                            {model}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        list="stt-models"
-                        aria-label="Speech model"
-                        required
-                        maxLength={200}
-                        value={draft.stt.model}
-                        onChange={(e) => {
-                          setDraft({
-                            ...draft,
-                            stt: { ...draft.stt, model: e.target.value },
-                          });
-                          setSaved(false);
-                        }}
-                      />
-                    )}
-                    <datalist id="stt-models">
-                      {speechModels.info?.models.map((model) => (
-                        <option value={model} key={model} />
-                      ))}
-                    </datalist>
-                  </label>
-                </div>
-                <p className="provider-description">{stt?.description}</p>
-                <ModelDiscoveryStatus
-                  discovery={speechModels}
-                  selected={draft.stt.model}
-                  kind="stt"
+                <SpeechModelChoice
+                  value={draft.stt.model}
+                  disabled={busy}
+                  onChange={(model) => {
+                    setDraft({
+                      ...draft,
+                      stt: { ...draft.stt, provider: "local", model },
+                    });
+                    setSaved(false);
+                  }}
                 />
-                <label className="field language-field">
-                  Language
-                  <input
-                    maxLength={20}
-                    placeholder="Auto-detect (or en, es, fr…)"
-                    value={draft.stt.language}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        stt: { ...draft.stt, language: e.target.value },
-                      })
-                    }
-                  />
-                </label>
-                {stt?.supportsWords === false && (
-                  <div className="info-note">
-                    This provider may return segment-level timestamps. Word
-                    highlighting will be estimated when precise word timings
-                    aren’t available.
-                  </div>
-                )}
+                <p className="provider-description">
+                  Automatic language detection
+                </p>
               </div>
               <div className="settings-section">
                 <div className="settings-section-title">
@@ -3475,10 +3421,9 @@ export function SettingsModal({
               <div className="info-note">
                 <ShieldCheck size={16} />
                 <span>
-                  Local providers keep processing on your device. Choosing a
-                  cloud provider sends audio or transcript text to that
-                  provider. Only the selected providers receive your meeting
-                  content.
+                  Transcription and speaker labeling stay on your device.
+                  Choosing a cloud provider for meeting intelligence sends
+                  transcript text to that provider.
                 </span>
               </div>
             </>
@@ -3524,9 +3469,9 @@ export function SettingsModal({
                       detail: "Local model runtime",
                     },
                     {
-                      name: "Faster Whisper",
-                      ready: health?.whisper,
-                      detail: "Speech recognition",
+                      name: "Parakeet + Nemotron 3",
+                      ready: health?.speech,
+                      detail: "Transcription and speaker labeling",
                     },
                     {
                       name: "Ollama",
@@ -3552,6 +3497,11 @@ export function SettingsModal({
                     </div>
                   ))}
                 </div>
+                <p className="provider-description">
+                  Preparation uses your saved transcription model. After
+                  changing models in AI models, click Save preferences before
+                  preparing.
+                </p>
                 <LocalPreparation onReady={onRefresh} />
               </div>
               <div className="settings-section">
@@ -3621,12 +3571,7 @@ export function SettingsModal({
             <button
               className="button primary"
               type="submit"
-              disabled={
-                busy ||
-                !!authBusy ||
-                speechModels.loading ||
-                languageModels.loading
-              }
+              disabled={busy || !!authBusy || languageModels.loading}
             >
               {busy ? <Spinner /> : <Check size={15} />}Save preferences
             </button>

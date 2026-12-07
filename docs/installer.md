@@ -1,3 +1,9 @@
+## Next speech-runtime build
+
+The source now includes a pinned Swift helper for Ultra/Redux and Nemotron 3. `npm run installer` builds it with Swift 6.2+ and a macOS 15+ SDK, adds it to `runtime/bin/notethis-speech`, and verifies the relocated executable. The build machine needs these developer tools; installed users do not. The welcome guide saves the speech choice before preparation. Model weights download into the user profile only on explicit preparation.
+
+The existing 0.5.8 installer and validation results below predate this change. A new build must pass native inference and package relocation checks before publication. Windows/Linux source setup uses the portable Python runtime; this change does not create Windows/Linux dependency-bundled installers.
+
 # Downloadable Mac installer
 
 NoteThis's Apple Silicon DMG installs by dragging NoteThis to Applications. It includes the Python interpreter and faster-whisper dependencies, FFmpeg and FFprobe, and a private Ollama runtime. It does not copy the developer's account, API keys, recordings, model cache, or preferences.

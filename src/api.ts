@@ -32,7 +32,24 @@ export interface LocalSetupStatus {
   stage: string;
   message: string;
 }
+export interface SpeechRuntimeInfo {
+  backend: "coreml" | "photon";
+  platform: string;
+  arch: string;
+  models: {
+    id: "ultra" | "redux";
+    name: string;
+    downloadMb: number;
+    totalMb: number;
+    description: string;
+    supported?: boolean;
+    unavailableReason?: string;
+  }[];
+  diarizationMb: number;
+  description: string;
+}
 export const api = {
+  speechRuntime: () => request<SpeechRuntimeInfo>("/speech-runtime"),
   onboarding: () => request<{ completed: boolean }>("/onboarding"),
   completeOnboarding: () =>
     request<{ completed: boolean }>("/onboarding", { method: "POST" }),

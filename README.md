@@ -32,7 +32,7 @@ For **Apple Silicon Macs (M1 or newer), running macOS 14.2 or later**:
 2. Open the downloaded disk image and drag **NoteThis** into **Applications**.
 3. Open NoteThis from Applications. This community build is locally signed, **not Apple-notarized**. If macOS blocks it, use **System Settings → Privacy & Security → Open Anyway** for NoteThis, then confirm the system prompt.
 4. Follow the welcome guide. Choose **Prepare local AI** to download the default transcription and language models. Keep the app open and allow several minutes on a reliable internet connection. You can retry an interrupted download from Settings.
-5. If you have a ChatGPT subscription, the guide explains how to connect your own account for summaries and meeting questions. Transcription still runs locally unless you choose a separate speech service.
+5. If you have a ChatGPT subscription, the guide explains how to connect your own account for summaries and meeting questions. Transcription runs locally; the account is used for meeting intelligence.
 6. When you start your first recording, approve **Microphone** and **Screen & System Audio Recording** access. NoteThis saves audio, not screen video.
 
 **No Terminal, Homebrew, Python installation, or separate Ollama installation is needed for this installer.** The app includes its software dependencies; AI model weights download when you choose Prepare local AI. Local models can run offline after that download. Keep NoteThis in Applications and launch it there on subsequent visits.
@@ -70,7 +70,13 @@ New summaries use LaTeX formatting automatically. To update an older summary, op
 
 ## Choosing AI and keeping your data private
 
-The default setup uses **Whisper** for transcription and **Ollama** for meeting notes and questions. Both run on your computer.
+The updated source uses **Parakeet Ultra** for transcription and **Nemotron 3** to label speakers. Choose **Redux** in the welcome guide or Settings if you prefer a smaller model with lower accuracy. Both stay on your computer. **Ollama** provides local meeting notes and questions, or connect your own supported AI account.
+
+On Apple Silicon, the app automatically uses Core ML hardware acceleration: Ultra is about **630 MB**, Redux **220 MB**, plus **190 MB** for speaker labeling. Redux requires macOS 15; Ultra supports macOS 14. Windows x64 and Linux x64/ARM64 use the portable runtime with CUDA when available and CPU otherwise. Their model files are approximately **1,256 MB** for Ultra or **178 MB** for Redux, plus **397 MB** for Nemotron. These estimates exclude software dependencies and caches. Intel Macs are currently unsupported by the new speech runtime.
+
+Choose **Prepare local AI** after selecting a model. Only preparation downloads model files; transcription uses the prepared files offline. Speaker labels identify up to eight voices within a recording; they do not automatically identify people's names.
+
+These speech changes require a new installer build; the existing **0.5.8** release still uses Whisper.
 
 Connect online services in **Settings** using browser sign-in or an **API key** supplied by the service. Charges may apply. A chat subscription does not automatically include speech transcription.
 

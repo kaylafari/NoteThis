@@ -5,12 +5,17 @@ import { api, type LocalSetupStatus } from "./api";
 /** The backend owns progress, so reopening settings reconnects to a running job. */
 export function LocalPreparation({
   onReady,
+  beforePrepare,
+  onRunningChange,
 }: {
+  onRunningChange?: (running: boolean) => void;
+  beforePrepare?: () => void | Promise<void>;
   onReady?: () => void | Promise<void>;
 }) {
   const [status, setStatus] = useState<LocalSetupStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [retryPreparation, setRetryPreparation] = useState(false);
   const active = useRef(true);
   const requestId = useRef(0);
   const readyCallback = useRef(onReady);
@@ -37,6 +42,7 @@ export function LocalPreparation({
   async function check() {
     const id = ++requestId.current;
     setBusy(true);
+    setRetryPreparation(false);
     try {
       const value = await api.localSetup();
       if (active.current && id === requestId.current) apply(value);
@@ -82,7 +88,9 @@ export function LocalPreparation({
     const id = ++requestId.current;
     setBusy(true);
     setError("");
+    setRetryPreparation(true);
     try {
+      await beforePrepare?.();
       const value = await api.prepareLocal();
       if (active.current && id === requestId.current) apply(value);
     } catch (cause) {
@@ -93,8 +101,13 @@ export function LocalPreparation({
     }
   }
   const running = status?.state === "running";
+  useEffect(() => {
+    onRunningChange?.(busy || running);
+  }, [busy, running, onRunningChange]);
   const label = error
-    ? "Check status"
+    ? retryPreparation
+      ? "Retry preparation"
+      : "Check status"
     : running
       ? "Preparing local AI…"
       : status?.state === "ready"
@@ -117,7 +130,7 @@ export function LocalPreparation({
         type="button"
         className="button primary"
         disabled={busy || (running && !error) || (!status && !error)}
-        onClick={() => void (error ? check() : prepare())}
+        onClick={() => void (error && !retryPreparation ? check() : prepare())}
       >
         {busy || (running && !error) ? (
           <LoaderCircle size={15} className="spin" />
@@ -160,7 +173,11 @@ export function LocalPreparation({
 export function HelpContent({
   onLocalReady,
   onOpenModels,
+  beforePrepare,
+  onPreparationRunningChange,
 }: {
+  onPreparationRunningChange?: (running: boolean) => void;
+  beforePrepare?: () => void | Promise<void>;
   onLocalReady?: () => void | Promise<void>;
   onOpenModels?: () => void | Promise<void>;
 }) {
@@ -319,11 +336,17 @@ export function HelpContent({
       <section className="help-note">
         <h3>Choose where your meeting is processed</h3>
         <p>
-          The default open-source speech and language models run locally on your
-          computer. In <strong>AI models</strong>, you can choose a cloud
-          provider and add its API key or use browser sign-in where available.
-          Cloud speech providers receive audio; cloud language models receive
-          transcript text. Availability depends on your account.
+          Ultra and Redux transcribe on your computer, with Nemotron 3 adding
+          speaker labels. Ultra uses more storage for better accuracy; Redux
+          uses less storage with lower accuracy. Change your choice in
+          <strong> Settings → AI models</strong>, save it, then prepare the new
+          model in Local setup. Speaker labels identify voices within a
+          recording, not people’s real names.
+        </p>
+        <p>
+          Meeting intelligence can run locally or use a cloud language provider.
+          Add its API key or use browser sign-in where available. Cloud language
+          models receive transcript text. Availability depends on your account.
         </p>
         <p>
           Optional web search and summary diagrams have separate settings and
@@ -365,7 +388,11 @@ export function HelpContent({
           a new recording.
         </p>
       </section>
-      <LocalPreparation onReady={onLocalReady} />
+      <LocalPreparation
+        onReady={onLocalReady}
+        beforePrepare={beforePrepare}
+        onRunningChange={onPreparationRunningChange}
+      />
       <p className="help-footnote">
         You can return to this guide anytime in Settings → Help & tips. Larger
         models take longer to download and load on first use.

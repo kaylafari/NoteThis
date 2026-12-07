@@ -1,2 +1,7 @@
-# Python 3.11–3.13 recommended. Model weights download on first use.
-faster-whisper==1.2.1
+# Portable speech runtime (Windows/Linux/Intel Mac). Apple Silicon uses FluidAudio.
+# Weights are pinned separately in scripts/transcribe.py and prepared in Settings.
+moondream==2.6.1
+transformers==5.27.0
+torch==2.8.0
+av==18.1.1
+numpy==2.5.3

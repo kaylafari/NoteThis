@@ -1,3 +1,4 @@
+import { speechCommand, type SpeechCommandOptions } from "./speech-runtime.js";
 import { spawn } from "node:child_process";
 import { missingOllamaModelMessage } from "../shared/ollama.js";
 import { resolvePythonPath, resolveRuntimeBinary } from "./local-setup.js";
@@ -43,11 +44,11 @@ const finite = (value: unknown): value is number =>
 const STT: ProviderOption[] = [
   {
     id: "local",
-    name: "Whisper · on this Mac",
-    models: ["base", "tiny", "small", "medium", "large-v3", "turbo"],
+    name: "Parakeet · on this device",
+    models: ["ultra", "redux"],
     auth: "none",
     description:
-      "Open-source faster-whisper. Private CPU transcription; downloads weights on first use.",
+      "Private local transcription with Ultra or Redux and Nemotron 3 speaker labels.",
     supportsWords: true,
   },
   {
@@ -135,7 +136,7 @@ const STT: ProviderOption[] = [
     supportsWords: true,
   },
 ];
-export function providerCatalog(): ProviderCatalog {
+export function providerCatalog(includeRetiredSpeech = false): ProviderCatalog {
   const oauth = new Map(getOAuthProviders().map((p) => [p.id, p.name]));
   // These need infrastructure/identity configuration beyond a single API key.
   const excluded = new Set([
@@ -195,7 +196,12 @@ export function providerCatalog(): ProviderCatalog {
     description:
       "Custom model ID and /v1 endpoint; supports local LM Studio or self-hosted servers.",
   });
-  return { stt: STT.map((p) => ({ ...p, models: [...p.models] })), llm };
+  return {
+    stt: STT.filter((p) => includeRetiredSpeech || p.id === "local").map(
+      (p) => ({ ...p, models: [...p.models] }),
+    ),
+    llm,
+  };
 }
 
 function runProcess(
@@ -230,7 +236,9 @@ function runProcess(
       // Only our own progress lines are forwarded, never arbitrary dependency stderr.
       for (const line of chunk.toString().split("\n"))
         if (
-          /^(Transcribed \d+ of \d+ seconds|Loading Whisper model)/.test(line)
+          /^(Transcribed \d+ of \d+ seconds|Loading (?:transcription|speaker|Parakeet|Nemotron)[^\n]*|Diarizing[^\n]*)/.test(
+            line,
+          )
         )
           progress?.(line.trim());
     });
@@ -261,11 +269,12 @@ function runProcess(
       else if (code !== 0)
         reject(
           new Error(
-            process.env.CADENCE_RUNTIME_DIR
-              ? "Local audio processing failed. Prepare local AI in Settings and check the audio format and available disk space."
-              : errorTail.includes("Install local transcription:")
-                ? "Local Whisper is not installed. Run the local setup command and select its Python executable in Settings."
-                : `${path.basename(command)} could not process the recording. Check the audio format, local dependencies, model download connectivity, and free disk space.`,
+            errorTail.match(/^NoteThis speech: (.{1,500})$/m)?.[1] ||
+              (process.env.CADENCE_RUNTIME_DIR
+                ? "Local audio processing failed. Prepare local AI in Settings and check the audio format and available disk space."
+                : errorTail.includes("Install local transcription:")
+                  ? "Local Whisper is not installed. Run the local setup command and select its Python executable in Settings."
+                  : `${path.basename(command)} could not process the recording. Check the audio format, local dependencies, model download connectivity, and free disk space.`),
           ),
         );
       else resolve(stdout);
@@ -676,6 +685,7 @@ export async function transcribeAudio(
   settings: Settings,
   getKey: GetKey,
   onProgress?: (s: string) => void,
+  runtimeOptions: Partial<SpeechCommandOptions> = {},
 ): Promise<Transcript> {
   if (!STT.some((p) => p.id === settings.stt.provider))
     throw new Error("Choose a supported speech provider in Settings.");
@@ -688,30 +698,59 @@ export async function transcribeAudio(
       "Recordings may be up to eight hours long. Split this recording before uploading.",
     );
   if (settings.stt.provider === "local") {
-    const python = resolvePythonPath(settings.local.pythonPath);
-    const script = process.env.CADENCE_RESOURCE_DIR
-      ? path.join(process.env.CADENCE_RESOURCE_DIR, "scripts/transcribe.py")
-      : fileURLToPath(new URL("../scripts/transcribe.py", import.meta.url));
-    const raw = await runProcess(
-      python,
-      [
-        script,
-        filePath,
-        "--model",
-        settings.stt.model || settings.local.whisperModel || "base",
-        "--language",
-        settings.stt.language || "",
-      ],
-      Math.max(30 * 60_000, duration * 15_000),
-      onProgress,
-    );
-    let parsed: unknown;
+    const temporary = await mkdtemp(path.join(tmpdir(), "notethis-speech-"));
     try {
-      parsed = JSON.parse(raw);
-    } catch {
-      throw new Error("Local Whisper returned an invalid transcript.");
+      const audio = path.join(temporary, "recording.wav");
+      await runProcess(
+        resolveRuntimeBinary("ffmpeg"),
+        [
+          "-nostdin",
+          "-protocol_whitelist",
+          "file,pipe",
+          "-format_whitelist",
+          "wav,mp3,mov,matroska,webm,ogg,flac,aac,mpeg,aiff",
+          "-v",
+          "error",
+          "-i",
+          filePath,
+          "-map",
+          "0:a:0",
+          "-vn",
+          "-ac",
+          "1",
+          "-ar",
+          "16000",
+          "-c:a",
+          "pcm_s16le",
+          audio,
+        ],
+        Math.max(10 * 60_000, duration * 1000),
+      );
+      const invocation = speechCommand(
+        {
+          ...runtimeOptions,
+          model: settings.stt.model,
+          pythonPath: settings.local.pythonPath,
+        },
+        { audio },
+      );
+      onProgress?.("Loading transcription and speaker models…");
+      const raw = await runProcess(
+        invocation.command,
+        invocation.args,
+        Math.max(30 * 60_000, duration * 15_000),
+        onProgress,
+      );
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error("Local speech runtime returned an invalid transcript.");
+      }
+      return normalizeTranscript(parsed, duration);
+    } finally {
+      await rm(temporary, { recursive: true, force: true });
     }
-    return normalizeTranscript(parsed, duration);
   }
   const key = (await getKey(settings.stt.provider))?.trim();
   if (!key)

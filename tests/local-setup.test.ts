@@ -33,9 +33,9 @@ function fixture(initial = false) {
   const run = vi.fn<SetupDependencies["run"]>(
     async (_command, args, options) => {
       options.signal.throwIfAborted();
-      if (args[1]?.includes("local_files_only=True") && !whisper)
+      if (args.includes("--check") && !whisper)
         throw new Error("Missing local model");
-      if (args[1]?.includes("local_files_only=False")) whisper = true;
+      if (args.includes("--prepare")) whisper = true;
     },
   );
   const fetcher = vi.fn<typeof fetch>(async (url, init) => {
@@ -120,7 +120,7 @@ describe("local preparation", () => {
     });
     expect(
       f.dependencies.run.mock.calls.filter((call) =>
-        call[1][1]?.includes("local_files_only=False"),
+        call[1].includes("--prepare"),
       ),
     ).toHaveLength(1);
     expect(
@@ -130,7 +130,9 @@ describe("local preparation", () => {
     ).toHaveLength(1);
     const [command, , options] = f.dependencies.run.mock.calls[0];
     expect(command).toBe(
-      "/Synthetic NoteThis.app/runtime/python/bin/python3.12",
+      process.platform === "darwin" && process.arch === "arm64"
+        ? "/Synthetic NoteThis.app/runtime/bin/notethis-speech"
+        : "/Synthetic NoteThis.app/runtime/python/bin/python3.12",
     );
     expect(options.env).toMatchObject({
       HF_HOME: path.join(dir, "models", "huggingface"),
@@ -147,10 +149,14 @@ describe("local preparation", () => {
     const manager = f.make("/custom/python");
     await manager.start();
     expect((await finished(manager)).state).toBe("ready");
-    expect(f.dependencies.run.mock.calls[0][0]).toBe("/custom/python");
+    expect(f.dependencies.run.mock.calls[0][0]).toBe(
+      process.platform === "darwin" && process.arch === "arm64"
+        ? "/Synthetic NoteThis.app/runtime/bin/notethis-speech"
+        : "/custom/python",
+    );
     expect(
       f.dependencies.run.mock.calls.some((call) =>
-        call[1][1]?.includes("local_files_only=False"),
+        call[1].includes("--prepare"),
       ),
     ).toBe(false);
     expect(
@@ -174,7 +180,7 @@ describe("local preparation", () => {
     expect((await next.status()).state).toBe("idle");
     expect(
       f.dependencies.run.mock.calls.some((call) =>
-        call[1][1]?.includes("local_files_only=False"),
+        call[1].includes("--prepare"),
       ),
     ).toBe(false);
     await next.start();
@@ -286,7 +292,7 @@ describe("local preparation", () => {
     expect((await finished(manager)).state).toBe("ready");
     expect(
       f.dependencies.run.mock.calls.filter((call) =>
-        call[1][1]?.includes("local_files_only=False"),
+        call[1].includes("--prepare"),
       ),
     ).toHaveLength(1);
   });
@@ -341,9 +347,8 @@ describe("local preparation", () => {
     const f = fixture();
     const manager = f.make();
     f.dependencies.run.mockImplementation(async (_command, args, options) => {
-      if (args[1]?.includes("local_files_only=True"))
-        throw new Error("missing");
-      if (args[1]?.includes("local_files_only=False"))
+      if (args.includes("--check")) throw new Error("missing");
+      if (args.includes("--prepare"))
         await new Promise<void>((_resolve, reject) =>
           options.signal.addEventListener(
             "abort",
@@ -356,7 +361,7 @@ describe("local preparation", () => {
     await vi.waitFor(() =>
       expect(
         f.dependencies.run.mock.calls.some((call) =>
-          call[1][1]?.includes("local_files_only=False"),
+          call[1].includes("--prepare"),
         ),
       ).toBe(true),
     );

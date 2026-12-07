@@ -11,7 +11,7 @@ test("first-launch guidance persists across ports, remains in settings, and prep
   const scratch = await mkdtemp(path.join(os.tmpdir(), "notethis-help-ui-"));
   try {
     const settings = {
-      stt: { provider: "local", model: "base", language: "" },
+      stt: { provider: "local", model: "ultra", language: "" },
       llm: { provider: "ollama", model: "qwen3:0.6b", baseUrl: "" },
       local: {
         whisperModel: "base",
@@ -25,8 +25,8 @@ test("first-launch guidance persists across ports, remains in settings, and prep
       stt: [
         {
           id: "local",
-          name: "Local Whisper",
-          models: ["base"],
+          name: "Local Parakeet",
+          models: ["ultra", "redux"],
           auth: "none",
           description: "Local speech",
         },
@@ -109,6 +109,22 @@ test("first-launch guidance persists across ports, remains in settings, and prep
       if ((await stats()).starts !== 0)
         throw new Error("Downloads started without a click");
       passed.push("Opening welcome does not start downloads");
+      await until(
+        () => text().includes("630 MB") && text().includes("220 MB"),
+        "Onboarding shows both platform model sizes",
+      );
+      const speechPicker = document.querySelector(
+        '[aria-label="Speech model"]',
+      ) as HTMLSelectElement;
+      Object.getOwnPropertyDescriptor(
+        HTMLSelectElement.prototype,
+        "value",
+      )!.set!.call(speechPicker, "redux");
+      speechPicker.dispatchEvent(new Event("change", { bubbles: true }));
+      await until(
+        () => text().includes("410 MB"),
+        "Smaller choice includes speaker model size",
+      );
       button("Prepare local AI").click();
       await until(
         () =>
@@ -136,6 +152,9 @@ test("first-launch guidance persists across ports, remains in settings, and prep
             ?.textContent?.includes("Local AI is ready"),
         "Retry reaches ready state",
       );
+      if ((await stats()).speechModel !== "redux")
+        throw new Error("Preparation did not save Redux first");
+      passed.push("Preparation uses the selected smaller model");
       const readyGets = (await stats()).setupGets;
       await new Promise((resolve) => setTimeout(resolve, 1800));
       if ((await stats()).setupGets !== readyGets)
@@ -310,7 +329,7 @@ test("first-launch guidance persists across ports, remains in settings, and prep
       return passed;
     };
     const report = path.join(scratch, "result.json");
-    const main = `const {app,BrowserWindow}=require('electron');const fs=require('node:fs');const http=require('node:http');app.setPath('userData',${JSON.stringify(path.join(scratch, "profile"))});app.whenReady().then(async()=>{let completed=false,failCompletion=true,unavailable=false,starts=0,setupGets=0,polls=0,setupState='idle';let mutations=[];const handler=(req,res)=>{const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(fs.readFileSync(${JSON.stringify(path.join(scratch, "index.html"))}));}if(req.url==='/fixture/stats')return json({completed,starts,setupGets});if(req.url==='/fixture/onboarding-unavailable'){unavailable=true;return json({ok:true});}if(req.method==='POST'&&req.url.startsWith('/api/')){mutations.push({url:req.url,header:req.headers['x-meeting-app']});}if(req.url==='/api/onboarding'){if(unavailable)return json({error:'Unavailable'},404);if(req.method==='POST'){if(failCompletion){failCompletion=false;return json({error:'Synthetic preference write failure'},500);}completed=true;}return json({completed});}if(req.url==='/api/local-setup'){if(req.method==='POST'){starts++;setupState='running';polls=0;}else{setupGets++;if(setupState==='running'&&++polls>=2)setupState=starts===1?'error':'ready';}return json({state:setupState,stage:setupState,message:setupState==='running'?'Downloading local model files':setupState==='error'?'Synthetic network interruption':setupState==='ready'?'Local AI is ready.':'Ready to prepare local models.'});}if(req.url.startsWith('/api/providers/')&&req.url.endsWith('/models')){const provider=req.url.split('/')[3];return json({provider,kind:provider==='local'?'stt':'llm',source:'local',models:provider==='local'?['base']:['qwen3:0.6b'],message:'Synthetic installed models'});}return json({error:'Not found'},404);};const servers=[http.createServer(handler),http.createServer(handler)];for(const server of servers)await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const addresses=servers.map(server=>'http://127.0.0.1:'+server.address().port);const win=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});let remoteRequests=0;win.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(details,done)=>{const allowed=addresses.some(address=>details.url.startsWith(address+'/'));if(!allowed)remoteRequests++;done({cancel:!allowed});});await win.loadURL(addresses[0]);const first=await win.webContents.executeJavaScript('('+${JSON.stringify(first.toString())}+')()',true);await win.loadURL(addresses[1]);const second=await win.webContents.executeJavaScript('('+${JSON.stringify(second.toString())}+')()',true);fs.writeFileSync(${JSON.stringify(report)},JSON.stringify({passed:[...first,...second],portsDiffer:addresses[0]!==addresses[1],mutations,remoteRequests,starts}));for(const server of servers)server.close();app.exit(0)}).catch(error=>{console.error(error);app.exit(1)});`;
+    const main = `const {app,BrowserWindow}=require('electron');const fs=require('node:fs');const http=require('node:http');app.setPath('userData',${JSON.stringify(path.join(scratch, "profile"))});app.whenReady().then(async()=>{let completed=false,failCompletion=true,unavailable=false,starts=0,setupGets=0,polls=0,setupState='idle';let mutations=[],speechModel='ultra';const handler=(req,res)=>{const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(fs.readFileSync(${JSON.stringify(path.join(scratch, "index.html"))}));}if(req.url==='/fixture/stats')return json({completed,starts,setupGets,speechModel});if(req.url==='/fixture/onboarding-unavailable'){unavailable=true;return json({ok:true});}if(['POST','PUT'].includes(req.method)&&req.url.startsWith('/api/')){mutations.push({url:req.url,header:req.headers['x-meeting-app']});}if(req.url==='/api/speech-runtime')return json({backend:'coreml',platform:'darwin',arch:'arm64',description:'Apple Neural Engine acceleration',diarizationMb:190,models:[{id:'ultra',name:'Ultra',downloadMb:630,totalMb:820,description:'Better accuracy'},{id:'redux',name:'Redux',downloadMb:220,totalMb:410,description:'Less storage'}]});if(req.url==='/api/settings'){if(req.method==='PUT'){let body='';req.on('data',c=>body+=c);req.on('end',()=>{speechModel=JSON.parse(body).stt.model;json({stt:{provider:'local',model:speechModel,language:''}});});return;}return json({stt:{provider:'local',model:speechModel,language:''}});}if(req.url==='/api/onboarding'){if(unavailable)return json({error:'Unavailable'},404);if(req.method==='POST'){if(failCompletion){failCompletion=false;return json({error:'Synthetic preference write failure'},500);}completed=true;}return json({completed});}if(req.url==='/api/local-setup'){if(req.method==='POST'){starts++;setupState='running';polls=0;}else{setupGets++;if(setupState==='running'&&++polls>=2)setupState=starts===1?'error':'ready';}return json({state:setupState,stage:setupState,message:setupState==='running'?'Downloading local model files':setupState==='error'?'Synthetic network interruption':setupState==='ready'?'Local AI is ready.':'Ready to prepare local models.'});}if(req.url.startsWith('/api/providers/')&&req.url.endsWith('/models')){const provider=req.url.split('/')[3];return json({provider,kind:provider==='local'?'stt':'llm',source:'local',models:provider==='local'?['ultra','redux']:['qwen3:0.6b'],message:'Synthetic installed models'});}return json({error:'Not found'},404);};const servers=[http.createServer(handler),http.createServer(handler)];for(const server of servers)await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const addresses=servers.map(server=>'http://127.0.0.1:'+server.address().port);const win=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false,backgroundThrottling:false}});let remoteRequests=0;win.webContents.session.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(details,done)=>{const allowed=addresses.some(address=>details.url.startsWith(address+'/'));if(!allowed)remoteRequests++;done({cancel:!allowed});});await win.loadURL(addresses[0]);const first=await win.webContents.executeJavaScript('('+${JSON.stringify(first.toString())}+')()',true);await win.loadURL(addresses[1]);const second=await win.webContents.executeJavaScript('('+${JSON.stringify(second.toString())}+')()',true);fs.writeFileSync(${JSON.stringify(report)},JSON.stringify({passed:[...first,...second],portsDiffer:addresses[0]!==addresses[1],mutations,remoteRequests,starts}));for(const server of servers)server.close();app.exit(0)}).catch(error=>{console.error(error);app.exit(1)});`;
     await writeFile(path.join(scratch, "main.cjs"), main);
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
@@ -352,7 +371,7 @@ test("first-launch guidance persists across ports, remains in settings, and prep
     );
     expect(
       result.mutations.some((call: any) => call.url === "/api/settings"),
-    ).toBe(false);
+    ).toBe(true);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

@@ -71,7 +71,12 @@ export async function auditRuntime(directory) {
     }
   }
   await walk(runtime);
-  for (const required of ["bin/ffmpeg", "bin/ffprobe", "ollama/ollama"]) {
+  for (const required of [
+    "bin/ffmpeg",
+    "bin/ffprobe",
+    "bin/notethis-speech",
+    "ollama/ollama",
+  ]) {
     if (!files.some((file) => file.path === required))
       throw new Error(`Missing native executable: ${required}`);
   }

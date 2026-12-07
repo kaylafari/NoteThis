@@ -89,7 +89,9 @@ export type Health = {
   ok: boolean;
   ffmpeg: boolean;
   python: boolean;
+  /** Legacy health field retained for older clients. */
   whisper: boolean;
+  speech?: boolean;
   ollama: boolean;
   ollamaModels: string[];
   dataDir: string;

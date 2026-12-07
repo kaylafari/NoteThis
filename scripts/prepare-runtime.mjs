@@ -125,6 +125,15 @@ try {
   await mkdir(path.join(stage, "ollama"));
   extract(sources.get("ollama"), path.join(stage, "ollama"));
   await mkdir(path.join(stage, "bin"));
+  console.log("Building the pinned Apple Silicon speech runtime");
+  run(process.execPath, [
+    path.join(root, "scripts/build-speech.mjs"),
+    `--output=${path.join(stage, "bin/notethis-speech")}`,
+  ]);
+  await cp(
+    path.join(root, "native/speech/README.md"),
+    path.join(stage, "SPEECH-NOTICES.md"),
+  );
   const sourceBuild = path.join(stage, "ffmpeg-build");
   await mkdir(sourceBuild);
   extract(sources.get("ffmpeg-source"), sourceBuild);
@@ -261,6 +270,7 @@ try {
         buildKey,
         wheels,
         executables: {
+          speech: "bin/notethis-speech",
           python: "python/bin/python3.12",
           ffmpeg: "bin/ffmpeg",
           ffprobe: "bin/ffprobe",
@@ -284,7 +294,12 @@ try {
     ],
     { env },
   );
-  const versions = { python: pythonVersion };
+  const versions = {
+    python: pythonVersion,
+    speech: run(path.join(relocated, "bin/notethis-speech"), ["--probe"], {
+      env,
+    }),
+  };
   for (const binary of ["ffmpeg", "ffprobe"])
     versions[binary] = run(path.join(relocated, "bin", binary), ["-version"], {
       env,

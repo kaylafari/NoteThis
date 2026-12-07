@@ -8,6 +8,8 @@ files:
   - dist-server/**
   - package.json
 extraResources:
+  - from: build/speech
+    to: speech
   - from: assets
     to: assets
     filter:

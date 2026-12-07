@@ -1,3 +1,5 @@
+import { speechCommand, speechRuntimeInfo } from "./speech-runtime.js";
+import { isSpeechModel } from "../shared/speech.js";
 import { exportLatexMeeting } from "../shared/latex.js";
 import express from "express";
 import multer from "multer";
@@ -106,6 +108,7 @@ export async function startServer(options: ServerOptions = {}) {
     dataDir,
     runtimeDir: options.runtimeDir,
     pythonPath: async () => (await store.getSettings()).local.pythonPath,
+    speechModel: async () => (await store.getSettings()).stt.model,
     dependencies: options.localSetupDependencies,
   });
   // Start only the installed service here. Model downloads require explicit POST.
@@ -265,6 +268,7 @@ export async function startServer(options: ServerOptions = {}) {
             settings,
             getKey,
             updateProgress,
+            { dataDir, runtimeDir: options.runtimeDir },
           );
           meeting = {
             ...meeting,
@@ -317,6 +321,7 @@ export async function startServer(options: ServerOptions = {}) {
     });
     return meeting;
   }
+  app.get("/api/speech-runtime", (_req, res) => res.json(speechRuntimeInfo()));
   app.get("/api/onboarding", async (_req, res) =>
     res.json(await readOnboarding(dataDir)),
   );
@@ -403,8 +408,22 @@ export async function startServer(options: ServerOptions = {}) {
           );
       }
       const catalog = providerCatalog();
-      if (update.stt && !catalog.stt.some((p) => p.id === update.stt!.provider))
-        throw new Error("Unknown transcription provider.");
+      if (update.stt) {
+        if (update.stt.provider !== "local" || !isSpeechModel(update.stt.model))
+          throw Object.assign(
+            new Error("Choose Parakeet Ultra or Redux for transcription."),
+            { status: 400 },
+          );
+        speechCommand({ model: update.stt.model }, "probe");
+        const setup = await localSetup.status();
+        if (setup.state === "running" && setup.model !== update.stt.model)
+          throw Object.assign(
+            new Error(
+              "Wait for local AI preparation to finish before switching transcription models.",
+            ),
+            { status: 409 },
+          );
+      }
       if (update.llm && !catalog.llm.some((p) => p.id === update.llm!.provider))
         throw new Error("Unknown language model provider.");
       res.json({
@@ -428,19 +447,31 @@ export async function startServer(options: ServerOptions = {}) {
         ollama = true;
       }
     } catch {}
-    const [ffmpeg, python, whisper] = await Promise.all([
+    let speech = false;
+    try {
+      const invocation = speechCommand(
+        {
+          model: settings.stt.model,
+          pythonPath: settings.local.pythonPath,
+          dataDir,
+          runtimeDir: options.runtimeDir,
+        },
+        "probe",
+      );
+      speech = await commandWorks(invocation.command, invocation.args);
+    } catch {
+      /* Unsupported platform/model is explained during preparation. */
+    }
+    const [ffmpeg, python] = await Promise.all([
       commandWorks(resolveRuntimeBinary("ffmpeg"), ["-version"]),
       commandWorks(resolvePythonPath(settings.local.pythonPath), ["--version"]),
-      commandWorks(resolvePythonPath(settings.local.pythonPath), [
-        "-c",
-        "import faster_whisper",
-      ]),
     ]);
     res.json({
       ok: true,
       ffmpeg,
       python,
-      whisper,
+      whisper: false,
+      speech,
       ollama,
       ollamaModels,
       dataDir,

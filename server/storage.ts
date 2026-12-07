@@ -14,6 +14,7 @@ import {
   createDecipheriv,
   randomUUID,
 } from "node:crypto";
+import { isSpeechModel } from "../shared/speech.js";
 import { decodeVisual, visualFilename } from "./visual-storage.js";
 import type { Meeting, Settings, SettingsUpdate } from "../shared/types.js";
 
@@ -22,7 +23,7 @@ export type SecretCodec = {
   decrypt: (value: string) => string | Promise<string>;
 };
 export const defaultSettings: Settings = {
-  stt: { provider: "local", model: "base", language: "" },
+  stt: { provider: "local", model: "ultra", language: "" },
   llm: {
     provider: "ollama",
     model: "qwen3:0.6b",
@@ -85,6 +86,17 @@ export class Store {
         {},
       )),
     };
+    // Retired speech providers/models migrate without touching saved transcripts or keys.
+    this.settings.stt = {
+      provider: "local",
+      model:
+        this.settings.stt?.provider === "local" &&
+        isSpeechModel(this.settings.stt.model)
+          ? this.settings.stt.model
+          : "ultra",
+      language: "",
+    };
+    this.settings.local = { ...defaultSettings.local, ...this.settings.local };
     this.settings.llm = { ...defaultSettings.llm, ...this.settings.llm };
     this.normalizeFeatureConsent();
     this.secrets = await json(path.join(this.dataDir, "secrets.json"), {});
@@ -236,6 +248,11 @@ export class Store {
     };
   }
   async updateSettings(update: SettingsUpdate) {
+    if (
+      update.stt &&
+      (update.stt.provider !== "local" || !isSpeechModel(update.stt.model))
+    )
+      throw new Error("Choose Parakeet Ultra or Redux for transcription.");
     if (update.apiKeys)
       for (const [provider, value] of Object.entries(update.apiKeys))
         await this.setSecret(`api:${provider}`, value);

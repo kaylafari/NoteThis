@@ -10,3 +10,5 @@ NoteThis invokes these programs as separate processes. It does not bundle model 
 The evaluated ffmpeg-static b6.1.1 Apple Silicon binaries were rejected: their actual build reports FFmpeg 6.0 with `--enable-nonfree`. They are not included in this runtime.
 
 All archive and wheel download URLs and SHA256 digests are recorded in `manifest.json`. This file records upstream licensing; it does not replace the original license texts or assert that notarization completes license compliance.
+
+- **FluidAudio**, Apache-2.0, pinned by `native/speech/Package.swift`, supplies the separate Core ML speech helper. Preserve its bundled license notices. Ultra/Redux model weights are CC-BY-4.0; Nemotron 3 weights are OpenMDW-1.1, downloaded separately when requested. See `SPEECH-NOTICES.md`.

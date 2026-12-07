@@ -392,7 +392,7 @@ describe("queued job isolation", () => {
     await request("/settings", {
       method: "PUT",
       headers,
-      body: '{"stt":{"provider":"local","model":"tiny","language":"fr"}}',
+      body: '{"stt":{"provider":"local","model":"redux","language":"fr"}}',
     });
     release();
     for (let i = 0; i < 100; i++) {
@@ -401,7 +401,7 @@ describe("queued job isolation", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     const finalSettings = adapter.mock.calls.at(-1)![1];
-    expect(finalSettings.stt.model).toBe("base");
+    expect(finalSettings.stt.model).toBe("ultra");
     expect(finalSettings.stt.language).toBe("");
   });
   it("allows blank OAuth input so provider adapters can accept default domains", async () => {
