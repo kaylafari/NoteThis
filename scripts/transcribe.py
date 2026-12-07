@@ -44,7 +44,9 @@ def configure_cache(directory, online=False):
 
 def choose_device(torch):
     # A CUDA-enabled installation with an unavailable GPU must still work on CPU.
-    return "cuda" if torch.cuda.is_available() else "cpu"
+    if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8:
+        return "cuda"
+    return "cpu"
 
 
 def snapshot(spec, online):

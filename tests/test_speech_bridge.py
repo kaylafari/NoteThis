@@ -73,7 +73,10 @@ class BridgeTests(unittest.TestCase):
         torch.cuda.is_available.return_value = False
         self.assertEqual(bridge.choose_device(torch), "cpu")
         torch.cuda.is_available.return_value = True
+        torch.cuda.get_device_capability.return_value = (8, 0)
         self.assertEqual(bridge.choose_device(torch), "cuda")
+        torch.cuda.get_device_capability.return_value = (7, 5)
+        self.assertEqual(bridge.choose_device(torch), "cpu")
 
     def test_decode_is_local_pcm(self):
         with tempfile.TemporaryDirectory() as directory:

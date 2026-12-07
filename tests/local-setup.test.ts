@@ -1,3 +1,4 @@
+import { speechRuntimeInfo } from "../server/speech-runtime.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -27,6 +28,7 @@ afterEach(async () => {
 function fixture(initial = false) {
   let whisper = initial;
   let chat = initial;
+  let speechModel = "ultra";
   let healthy = true;
   let finishService: () => void = () => {};
   const kill = vi.fn(() => finishService());
@@ -72,6 +74,7 @@ function fixture(initial = false) {
       dataDir: dir,
       runtimeDir: "/Synthetic NoteThis.app/runtime",
       pythonPath: async () => pythonPath,
+      speechModel: async () => speechModel,
       dependencies,
     });
     managers.push(manager);
@@ -83,6 +86,9 @@ function fixture(initial = false) {
     kill,
     setHealthy: (value: boolean) => {
       healthy = value;
+    },
+    setSpeechModel: (model: string) => {
+      speechModel = model;
     },
     removeWhisper: () => {
       whisper = false;
@@ -143,6 +149,27 @@ describe("local preparation", () => {
     await manager.close();
     expect(f.dependencies.spawnService).not.toHaveBeenCalled();
     expect(f.kill).not.toHaveBeenCalled();
+  });
+  it("invalidates readiness after a model change and verifies the newly selected model", async () => {
+    const f = fixture(true);
+    const manager = f.make();
+    await manager.start();
+    expect((await finished(manager)).model).toBe("ultra");
+    f.setSpeechModel("redux");
+    expect((await manager.status()).state).toBe("idle");
+    await manager.start();
+    const next = await finished(manager);
+    expect(next.model).toBe("redux");
+    if (speechRuntimeInfo().models[1].supported === false) {
+      expect(next.state).toBe("error");
+      expect(next.message).toContain("macOS 15");
+      return;
+    }
+    expect(next.state).toBe("ready");
+    const checks = f.dependencies.run.mock.calls.filter((call) =>
+      call[1].includes("--check"),
+    );
+    expect(checks.at(-1)?.[1]).toContain("redux");
   });
   it("does not download already installed models and preserves custom Python paths", async () => {
     const f = fixture(true);

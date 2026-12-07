@@ -27,7 +27,7 @@ Opening the `.app` directly requires your local Ollama service to be running; th
 For the downloadable app with bundled dependencies, see the [installer guide](installer.md). The instructions below are for developers comfortable using Terminal. Clone the public repository, then open Terminal in the `AIMeetingNotes` folder. Run the commands below from that folder. Installing prerequisites with `brew` requires Homebrew to be installed first.
 
 
-Requirements: Node.js 22.12+ (24 recommended), Python 3.11–3.13, FFmpeg, and Ollama for local meeting intelligence. macOS 14.2+ is recommended for native system-audio capture; this project targets Apple Silicon by default.
+Requirements: Node.js 22.12+ (24 recommended), Python 3.12–3.13 on Windows/Linux, Swift 6.2+ and a macOS 15+ SDK for building the Mac speech helper, FFmpeg, and Ollama for local meeting intelligence. macOS 14.2+ is recommended for native system-audio capture; this project targets Apple Silicon by default.
 
 ```sh
 npm ci
@@ -39,13 +39,13 @@ ollama pull qwen3:0.6b
 npm run desktop
 ```
 
-In **Settings → Local setup**, set Python executable to the absolute `.venv/bin/python` path printed by the setup script. This path must point to the environment on the Mac being set up. Whisper downloads the selected weights on first transcription. Network access is needed for initial model downloads; local processing can then work offline.
+On Apple Silicon, `npm run setup:local` compiles the Core ML helper. On Windows/Linux it installs the portable Python dependencies into `.venv` (Windows uses `Scripts/python.exe`). In **Settings → Local setup**, prepare the selected Ultra/Redux model and Nemotron 3. Only this preparation downloads weights; transcription subsequently runs offline. See `native/speech/README.md` for the pinned build and `requirements.txt` for portable dependency pins.
 
 After confirming the app works, close the development app and run `npm run setup:signing` once and then `npm run package` to create the Mac application. Future launches can use **Launch NoteThis.command**. Keep the project folder and its local dependencies in place; this development package does not include Python or the Ollama service. The separate `npm run installer` build bundles these runtimes. Model weights are downloaded separately in either case. Start the separately installed Ollama app before launching NoteThis unless a project-local runtime has been configured.
 
 Default models:
 
-- **Speech:** open-source faster-whisper `base`, CPU/int8 with real word timestamps.
+- **Speech:** Parakeet Ultra by default, or smaller Redux; both use Nemotron 3 for diarization and preserve word timestamps.
 - **Meeting intelligence:** open-weight Qwen3 `0.6b` through Ollama, chosen for a small initial footprint. For better reasoning and summaries, select and pull `qwen3:4b`, `llama3.2:3b`, or `gemma3:4b` if memory and disk space allow.
 
 The small default LLM can miss nuance. Review summaries, owners, and deadlines against the transcript; citations let you jump to supporting audio.
@@ -63,11 +63,11 @@ Recording is live; transcription and notes run after saving. It does not stream 
 
 ## Providers and browser sign-in
 
-Speech options match the OpenClaw batch-audio provider list checked during development: OpenAI, Groq, Deepgram, ElevenLabs, Mistral, Google Gemini, DeepInfra, OpenRouter, SenseAudio, and xAI, plus local Whisper. Provider-specific formats and timestamp capabilities are handled separately.
+Speech settings offer only Ultra and Redux. The host chooses Core ML on supported Apple Silicon Macs or the portable Python runtime on Windows/Linux. See [speech models](providers.md) for sizes and platform requirements.
 
 LLM API adapters come from the installed `@mariozechner/pi-ai` dependency used by OpenClaw. Model choices are queried from the connected account or provider where supported, with explicit labels for bundled fallback suggestions. ChatGPT subscription choices come from its authenticated Codex catalog; a refresh replaces obsolete bundled entries. See [model discovery](model-discovery.md). Its installed OAuth registry exposes browser sign-in for **Anthropic, OpenAI Codex, and GitHub Copilot**. Account access, subscriptions, and provider support still apply. Choose a provider in Settings, click Sign in, open its external browser flow, and complete a callback/code prompt if requested. New credentials belong to NoteThis; existing OpenClaw credentials are not read or modified. If the browser cannot open, the sign-in panel displays the error and offers a copyable link. See [browser sign-in troubleshooting and verification](browser-signin-fix.md).
 
-**LLM browser sign-in does not grant speech API access.** Cloud speech providers require an API key. Custom OpenAI-compatible servers (including LM Studio) accept a model ID and base URL. Infrastructure-specific integrations such as AWS Bedrock, Vertex, and Azure are not exposed as single-key providers.
+**LLM browser sign-in is separate from local speech.** Ultra, Redux, and Nemotron do not need an account. Custom OpenAI-compatible servers (including LM Studio) accept a model ID and base URL. Infrastructure-specific integrations such as AWS Bedrock, Vertex, and Azure are not exposed as single-key providers.
 
 In **Settings → Language model**, optional web search adds external sources to **Ask this meeting** when the selected model reports support. Optional summary diagrams generate a useful model, tree, or process visual when an image-capable model is selected. Both switches start off, disclose what is sent to the named service, and reset when you change providers. Current adapters support web search through ChatGPT/Codex, OpenAI, and OpenRouter, and image output through OpenRouter; missing capability metadata keeps the relevant feature unavailable. See [model discovery and feature settings](model-discovery.md) for details.
 
@@ -90,7 +90,7 @@ See [provider support and source references](providers.md) for exact capabilitie
 npm run dev          # browser preview 127.0.0.1:4317, API 127.0.0.1:4318
 npm run typecheck
 npm test             # storage, API workflow, providers, OAuth, recorder, locks
-npm run test:local    # real Whisper + Ollama pipeline on the synthetic sample
+npm run test:local    # real Parakeet/Nemotron + Ollama pipeline on the synthetic sample
 npm run test:audio    # real Electron Web Audio/MediaRecorder synthetic two-source test
 npm run test:browser-launch # verifies native OS browser handoff; opens harmless test tabs
 npm run build        # React + desktop main/preload + local server
@@ -101,7 +101,7 @@ The synthetic encoder test uses generated tones, not your microphone or actual s
 
 Cloud providers are contract-tested with mocked responses. Actual provider billing/account access and OS microphone/system-audio permission grants need verification with your account and device. A persistent local signing identity is used for personal builds; Apple Developer ID signing/notarization for public redistribution is not configured. See [permission persistence](permissions-persistence.md).
 
-Architecture: React + TypeScript/Vite renderer; isolated Electron main/preload; localhost Express API; atomic local JSON records; Python faster-whisper bridge; Ollama and pi-ai adapters. Background jobs run sequentially to limit local model contention. See [verification notes](verification.md) for the final observed checks.
+Architecture: React + TypeScript/Vite renderer; isolated Electron main/preload; localhost Express API; atomic local JSON records; Core ML / portable Python Parakeet and Nemotron bridges; Ollama and pi-ai adapters. Background jobs run sequentially to limit local model contention. See [verification notes](verification.md) for the final observed checks.
 
 ## NoteThis branding and existing installations
 

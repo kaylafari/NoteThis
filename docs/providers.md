@@ -1,34 +1,19 @@
-# Speech and language models
+# Models and local speech
 
-NoteThis keeps recordings and transcripts on this computer by default. The default speech recognizer is **faster-whisper / base**, running on CPU with real word timestamps. The default language model is **Ollama / qwen3:0.6b**; this small open model makes the initial download practical, but the larger Qwen, Llama, or Gemma options generally give stronger summaries. Models must be installed before local use. Whisper downloads its selected weights on its first transcription.
+The speech picker offers exactly **Ultra** (default, better accuracy) and **Redux** (smaller, lower accuracy). Both provide measured word timestamps and use **Nemotron 3** for up to eight speaker labels. Language detection is automatic. Labels are local to one recording; they are not real names or cross-recording voice identification.
 
-Choosing a cloud speech provider sends that recording's audio to that provider. Choosing a cloud language model sends the relevant transcript and question to that provider. Browser LLM login does not grant access to paid speech APIs. No existing OpenClaw, browser, shell-environment, or Codex credentials are imported.
-
-## OpenClaw compatibility
-
-The speech provider list follows the [OpenClaw media support matrix](https://github.com/openclaw/openclaw/blob/main/docs/nodes/media-understanding.md) inspected September 14, 2026. These are real protocol adapters, not labels routing everything to OpenAI. Model names are a selectable starting catalog; provider availability and account entitlements can change.
-
-| Provider | Models offered | Authentication | Alignment |
+| Host runtime | Ultra model | Redux model | Shared Nemotron model |
 | --- | --- | --- | --- |
-| Local | base, tiny, small, medium, large-v3, turbo | None | Word |
-| OpenAI | whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize | API key | Whisper words; GPT text estimated; diarize segments |
-| Groq | whisper-large-v3-turbo, whisper-large-v3 | API key | Word |
-| Deepgram | nova-3, nova-2 | API key | Word and speakers |
-| ElevenLabs | scribe_v2, scribe_v1 | API key | Word and speakers |
-| Mistral | voxtral-mini-latest | API key | Segment with auto language; estimated with explicit language |
-| Google | gemini-2.5-flash, gemini-2.5-pro | API key | Estimated |
-| DeepInfra | openai/whisper-large-v3-turbo, openai/whisper-large-v3 | API key | Returned timestamps, otherwise estimated |
-| OpenRouter | openai/whisper-large-v3-turbo | API key | Estimated |
-| SenseAudio | senseaudio-asr-pro-1.5-260319 | API key | Returned timestamps, otherwise estimated |
-| xAI | grok-stt (native speech service) | API key | Word and speakers |
+| Apple Silicon / Core ML | about 630 MB | about 220 MB | about 190 MB |
+| Windows x64 / Linux x64 or ARM64 | about 1,256 MB | about 178 MB | about 397 MB |
 
-Cloud requests normalize audio to mono 16 kHz WAV in five-minute chunks, approximately 9.6 MB each. Chunk timestamps are offset back into the original recording timeline. Chunk boundaries can split words, and detected speaker IDs are labeled per part because the app cannot establish that a provider's “speaker 0” is the same person across independent requests. Local Whisper runs as one transcription and preserves its native timestamps. Temporary cloud chunk files are removed after processing, including on failure. Original audio remains available for playback.
+These are approximate model-file sizes, not installed application size or RAM requirements. Core ML uses the Neural Engine/GPU; Ultra requires macOS 14 and Redux macOS 15. The portable runtime selects supported CUDA hardware or CPU automatically. Intel Macs are currently unsupported by the portable dependency distribution. Runtime metadata is determined by the backend host, never browser user-agent strings.
 
-Mistral currently does not accept timestamps together with an explicit language, so its automatic-language mode requests segment times while an explicit language uses text-only estimated alignment. Media decoders allow only the supported media container formats and local file/pipe protocols; playlist inputs are rejected.
+Choose **Prepare local AI** after selecting a model. Only preparation may download weights; both transcription and model checks are offline. Interrupted preparation is retryable. Switching a model invalidates its ready status and does not delete the previous cache. Saved Whisper/cloud settings migrate to Ultra while recordings, transcripts, LLM preferences, and credentials remain in place. Retired cloud speech adapters remain internal compatibility code, but are not offered in Settings.
 
-The maximum supported recording is eight hours. CPU transcription can take longer than the recording duration. The server gives local transcription at least 30 minutes and up to 15 times the audio duration before cancelling a stuck process. Each cloud chunk has a ten-minute request deadline. No transcript is silently substituted if a request fails, and cloud errors omit response bodies to avoid displaying keys or account information.
+Local audio is decoded with a file/pipe protocol allowlist into 16 kHz mono PCM. The native helper processes long audio with one persistent Nemotron speaker cache, and aligns each word to its strongest speaker activity. Low-confidence spans remain unlabeled. Both runtimes fail if required timestamps are absent rather than inventing karaoke timing. The original recording is retained if processing fails.
 
-**Alignment has three explicit levels:** `word` means the provider supplied individual word times; `segment` means only phrase boundaries are available; `estimated` means words are spread across the chunk duration because the provider supplied plain text. Estimated karaoke is approximate and cannot locate exact speech or silence. Whisper, Groq, Deepgram, ElevenLabs, and xAI are the recommended options when precise playback navigation matters.
+The maximum recording duration remains eight hours. Allow additional processing time on CPU. Speech models do not provide meeting summaries: the default meeting intelligence remains Ollama/Qwen3 0.6B, with other LLM providers below.
 
 ## Language models and browser login
 

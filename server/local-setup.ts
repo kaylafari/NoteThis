@@ -556,7 +556,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
     async status() {
       await initialize();
       const model = (await options.speechModel?.()) ?? "ultra";
-      if (!active && current.state === "ready" && current.model !== model) {
+      if (current.state === "ready" && current.model !== model) {
         selectedModel = model;
         update({
           ...idle,

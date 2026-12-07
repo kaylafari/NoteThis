@@ -38,6 +38,8 @@ jobs:
         with:
           xcode-version: latest-stable
       - run: node scripts/build-speech.mjs --test
+      - name: Transcribe sample with Ultra, Redux, and Nemotron
+        run: node scripts/test-speech-native.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: notethis-speech-mac-arm64
