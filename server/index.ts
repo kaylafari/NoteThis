@@ -1,4 +1,8 @@
-import { speechCommand, speechRuntimeInfo } from "./speech-runtime.js";
+import {
+  speechCommand,
+  speechRuntimeInfo,
+  defaultDataDirectory,
+} from "./speech-runtime.js";
 import { isSpeechModel } from "../shared/speech.js";
 import { exportLatexMeeting } from "../shared/latex.js";
 import express from "express";
@@ -77,9 +81,9 @@ const settingsSchema = z
     apiKeys: z.record(z.string().max(20000)).optional(),
   })
   .strict();
-async function commandWorks(command: string, args: string[]) {
+async function commandWorks(command: string, args: string[], timeout = 12000) {
   try {
-    await exec(command, args, { timeout: 12000 });
+    await exec(command, args, { timeout });
     return true;
   } catch {
     return false;
@@ -92,9 +96,7 @@ function safeError(error: unknown) {
 }
 export async function startServer(options: ServerOptions = {}) {
   const dataDir =
-    options.dataDir ||
-    process.env.CADENCE_DATA_DIR ||
-    path.join(os.homedir(), "Library", "Application Support", "Cadence");
+    options.dataDir || process.env.CADENCE_DATA_DIR || defaultDataDirectory();
   if (options.runtimeDir) configureLocalRuntime(options.runtimeDir, dataDir);
   const releaseLock = await acquireDataLock(dataDir);
   const store = new Store(dataDir, options.secretCodec);
@@ -134,6 +136,25 @@ export async function startServer(options: ServerOptions = {}) {
         activeHandlers--;
       }
     };
+  // Serialize selection writes with preparation startup, including awaited reads.
+  // The download itself stays asynchronous; later model changes receive 409.
+  let speechSelection = Promise.resolve();
+  const trackSpeechMutation = (
+    handler: import("express").RequestHandler<Record<string, string>>,
+  ) =>
+    trackMutation(async (req, res, next) => {
+      const previous = speechSelection;
+      let release!: () => void;
+      speechSelection = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await previous;
+      try {
+        await handler(req, res, next);
+      } finally {
+        release();
+      }
+    });
   const app = express();
   app.disable("x-powered-by");
   const allowedHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
@@ -339,7 +360,7 @@ export async function startServer(options: ServerOptions = {}) {
   );
   app.post(
     "/api/local-setup",
-    trackMutation(async (req, res) => {
+    trackSpeechMutation(async (req, res) => {
       z.object({})
         .strict()
         .parse(req.body ?? {});
@@ -390,7 +411,7 @@ export async function startServer(options: ServerOptions = {}) {
   );
   app.put(
     "/api/settings",
-    trackMutation(async (req, res) => {
+    trackSpeechMutation(async (req, res) => {
       const update = settingsSchema.parse(req.body);
       if (update.llm) {
         const llm = update.llm;
@@ -414,7 +435,12 @@ export async function startServer(options: ServerOptions = {}) {
             new Error("Choose Parakeet Ultra or Redux for transcription."),
             { status: 400 },
           );
-        speechCommand({ model: update.stt.model }, "probe");
+        const previous = (await store.getSettings()).stt;
+        if (
+          previous.provider !== update.stt.provider ||
+          previous.model !== update.stt.model
+        )
+          speechCommand({ model: update.stt.model }, "probe");
         const setup = await localSetup.status();
         if (setup.state === "running" && setup.model !== update.stt.model)
           throw Object.assign(
@@ -458,7 +484,7 @@ export async function startServer(options: ServerOptions = {}) {
         },
         "probe",
       );
-      speech = await commandWorks(invocation.command, invocation.args);
+      speech = await commandWorks(invocation.command, invocation.args, 90_000);
     } catch {
       /* Unsupported platform/model is explained during preparation. */
     }

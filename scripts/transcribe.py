@@ -34,6 +34,8 @@ def configure_cache(directory, online=False):
     os.environ["HF_HUB_DISABLE_IMPLICIT_TOKEN"] = "1"
     os.environ["HF_HUB_DISABLE_XET"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    os.environ["HF_HUB_DOWNLOAD_TIMEOUT"] = "180"
     os.environ["HF_HUB_OFFLINE"] = "0" if online else "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "0" if online else "1"
     for key in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "MOONDREAM_API_KEY"):

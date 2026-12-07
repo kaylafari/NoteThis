@@ -87,5 +87,36 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual(output.stat().st_size, 44 + wav.getnframes() * 2)
 
 
+@unittest.skipUnless(importlib.util.find_spec("transformers"), "portable runtime not installed")
+class NemotronRuntimeContractTests(unittest.TestCase):
+    def test_real_processor_and_model_streaming_shape(self):
+        # Random tiny weights exercise the actual installed API, not accuracy.
+        from transformers import (
+            Nemotron3DiarizationConfig, Nemotron3DiarizationForAudioFrameClassification,
+            Nemotron3DiarizationProcessor, NemotronAsrStreamingFeatureExtractor,
+        )
+        processor = Nemotron3DiarizationProcessor(NemotronAsrStreamingFeatureExtractor(
+            feature_size=128, hop_length=160, n_fft=512, win_length=400,
+            sampling_rate=16000, return_attention_mask=True,
+        ))
+        config = Nemotron3DiarizationConfig(
+            audio_config={"hidden_size": 32, "intermediate_size": 64,
+                          "num_hidden_layers": 1, "num_attention_heads": 4},
+            head_config={"hidden_size": 16, "audio_hidden_size": 32},
+        )
+        model = Nemotron3DiarizationForAudioFrameClassification(config).eval()
+        with tempfile.TemporaryDirectory() as directory:
+            for seconds in (0.1, 1.04, 3.0):
+                audio = Path(directory) / "audio.wav"
+                with bridge.wave.open(str(audio), "wb") as output:
+                    output.setnchannels(1)
+                    output.setsampwidth(2)
+                    output.setframerate(16000)
+                    output.writeframes(np.zeros(int(seconds * 16000), dtype="<i2").tobytes())
+                probs = bridge.diarize(audio, processor, model)
+                self.assertEqual(probs.shape, (round(seconds * 100), 8))
+                self.assertTrue(np.isfinite(probs).all())
+
+
 if __name__ == "__main__":
     unittest.main()

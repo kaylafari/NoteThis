@@ -367,7 +367,12 @@ function cleanWords(
         start: Math.max(0, w.start),
         end: Math.min(duration, w.end),
         ...(typeof speaker === "string" || finite(speaker)
-          ? { speaker: `Speaker ${speaker}` }
+          ? {
+              speaker:
+                typeof speaker === "string" && /^Speaker \d+$/.test(speaker)
+                  ? speaker
+                  : `Speaker ${speaker}`,
+            }
           : {}),
       };
     })
@@ -439,7 +444,12 @@ export function normalizeTranscript(
         text,
         words: cleanWords(arr(s.words), duration),
         ...(typeof speaker === "string" || finite(speaker)
-          ? { speaker: `Speaker ${speaker}` }
+          ? {
+              speaker:
+                typeof speaker === "string" && /^Speaker \d+$/.test(speaker)
+                  ? speaker
+                  : `Speaker ${speaker}`,
+            }
           : {}),
       } as Segment;
     })

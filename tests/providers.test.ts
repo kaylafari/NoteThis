@@ -129,6 +129,26 @@ describe("timestamp integrity", () => {
   it("returns no hallucinated transcript for empty/silent responses", () => {
     expect(normalizeTranscript({ text: "" }, 10).segments).toEqual([]);
   });
+  it("preserves local Nemotron labels and word timing without a duplicate prefix", () => {
+    const result = normalizeTranscript(
+      {
+        segments: [
+          {
+            start: 0,
+            end: 1,
+            text: "Hello",
+            speaker: "Speaker 1",
+            words: [{ text: "Hello", start: 0.2, end: 0.8 }],
+          },
+        ],
+      },
+      1,
+    );
+    expect(result.segments[0].speaker).toBe("Speaker 1");
+    expect(result.segments[0].words).toEqual([
+      { text: "Hello", start: 0.2, end: 0.8 },
+    ]);
+  });
   it("preserves local Whisper segment words", () => {
     const result = normalizeTranscript(
       {

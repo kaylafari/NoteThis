@@ -1,4 +1,4 @@
-# Portable speech runtime (Windows/Linux/Intel Mac). Apple Silicon uses FluidAudio.
+# Portable speech runtime (Windows/Linux). Apple Silicon uses FluidAudio.
 # Weights are pinned separately in scripts/transcribe.py and prepared in Settings.
 moondream==2.6.1
 transformers==5.27.0

@@ -31,12 +31,22 @@ export function resolvePythonPath(
   runtimeDir = process.env.CADENCE_RUNTIME_DIR,
 ): string {
   if (runtimeDir && (!configured || configured === ".venv/bin/python"))
-    return path.join(runtimeDir, "python", "bin", "python3.12");
-  return configured || "python3";
+    return path.join(
+      runtimeDir,
+      "python",
+      process.platform === "win32" ? "python.exe" : "bin/python3.12",
+    );
+  if (configured === ".venv/bin/python" && process.platform === "win32")
+    return ".venv/Scripts/python.exe";
+  return configured || (process.platform === "win32" ? "python" : "python3");
 }
 export function resolveRuntimeBinary(name: string) {
   return process.env.CADENCE_RUNTIME_DIR
-    ? path.join(process.env.CADENCE_RUNTIME_DIR, "bin", name)
+    ? path.join(
+        process.env.CADENCE_RUNTIME_DIR,
+        "bin",
+        process.platform === "win32" ? `${name}.exe` : name,
+      )
     : name;
 }
 export function configureLocalRuntime(runtimeDir: string, dataDir: string) {
@@ -325,7 +335,7 @@ export function createLocalSetup(options: LocalSetupOptions) {
     await command(
       invocation.command,
       invocation.args,
-      mode === "prepare" ? 45 * 60_000 : mode === "check" ? 120_000 : 20_000,
+      mode === "prepare" ? 45 * 60_000 : mode === "check" ? 120_000 : 90_000,
     );
   }
   async function checkReady() {

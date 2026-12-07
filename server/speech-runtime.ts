@@ -2,7 +2,24 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isSpeechModel, type SpeechModel } from "../shared/speech.js";
+import { isSpeechModel } from "../shared/speech.js";
+
+export function defaultDataDirectory(
+  platform: NodeJS.Platform = process.platform,
+) {
+  if (platform === "win32")
+    return path.join(
+      process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"),
+      "NoteThis",
+    );
+  if (platform === "linux")
+    return path.join(
+      process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"),
+      "NoteThis",
+    );
+  // Preserve the established macOS profile name for existing installations.
+  return path.join(os.homedir(), "Library", "Application Support", "Cadence");
+}
 
 export function speechRuntimeInfo(
   platform: NodeJS.Platform = process.platform,
@@ -93,7 +110,7 @@ export function speechCommand(
   const dataDir =
     options.dataDir ??
     process.env.CADENCE_DATA_DIR ??
-    path.join(os.homedir(), "Library", "Application Support", "Cadence");
+    defaultDataDirectory(platform);
   const args = [
     "--model",
     options.model,

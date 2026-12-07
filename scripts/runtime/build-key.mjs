@@ -10,6 +10,8 @@ export async function runtimeBuildKey(root) {
     "native/speech/Sources/NoteThisSpeech/Main.swift",
     "native/speech/Sources/NoteThisSpeech/Transcript.swift",
     "native/speech/README.md",
+    "native/speech/FluidAudio-LICENSE.txt",
+    "native/speech/NOTICE.md",
     "scripts/runtime/build-key.mjs",
     "scripts/runtime/verify-runtime.mjs",
     "scripts/runtime/test-audio.mjs",
