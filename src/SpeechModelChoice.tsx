@@ -78,7 +78,7 @@ export function SpeechModelChoice({
             <p className="provider-description">
               About {model.totalMb.toLocaleString()} MB for {model.name} and
               Nemotron 3 combined. Model files only; the app and runtime need
-              additional space.
+              additional space. Local meeting notes also use a separate model.
             </p>
           )}
         </>

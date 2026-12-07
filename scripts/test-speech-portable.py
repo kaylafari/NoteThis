@@ -20,6 +20,7 @@ SAMPLE = ROOT / "assets" / "sample-meeting.wav"
 
 
 def run_stage(stage, model, models_dir, *, offline=False):
+    print(f"Portable speech: {model} {stage}…", file=sys.stderr, flush=True)
     args = [sys.executable, str(BRIDGE), "--model", model,
             "--models-dir", str(models_dir)]
     args += [str(SAMPLE)] if stage == "transcribe" else ["--" + stage]
@@ -34,6 +35,9 @@ def run_stage(stage, model, models_dir, *, offline=False):
                             text=True, encoding="utf-8", errors="replace",
                             timeout=45 * 60 if stage == "prepare" else 10 * 60)
     if result.returncode:
+        if os.environ.get("NOTETHIS_SPEECH_DEBUG") == "1":
+            # Only opt-in CI/developer runs on the fictional fixture expose traces.
+            print(result.stderr[-12000:], file=sys.stderr)
         safe = next((line for line in reversed(result.stderr.splitlines())
                      if line.startswith("NoteThis speech:")), "Speech runtime returned no safe diagnostic.")
         raise RuntimeError(f"{model} {stage} failed (exit {result.returncode}). {safe[:500]}")

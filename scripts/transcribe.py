@@ -218,6 +218,10 @@ def library_output_to_stderr():
 
 
 def main():
+    # Node reads UTF-8 on every platform, including redirected Windows pipes.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
     parser.add_argument("audio", nargs="?")
     parser.add_argument("--model", choices=tuple(MODELS), default="ultra")
@@ -264,6 +268,10 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except Exception as exc:
+        # Explicit developer/CI diagnostic mode; never enabled by the application.
+        if os.environ.get("NOTETHIS_SPEECH_DEBUG") == "1":
+            import traceback
+            traceback.print_exc(file=sys.stderr)
         # Third-party exceptions can include private paths, URLs, and credentials.
         progress(f"NoteThis speech: Local speech processing failed ({type(exc).__name__}). Open Settings → Local setup and prepare the selected Parakeet model and Nemotron 3. Check free space and the installed speech runtime.")
         raise SystemExit(1)

@@ -109,7 +109,7 @@ class NemotronRuntimeContractTests(unittest.TestCase):
         )
         model = Nemotron3DiarizationForAudioFrameClassification(config).eval()
         with tempfile.TemporaryDirectory() as directory:
-            for seconds in (0.1, 1.04, 3.0):
+            for seconds in (0.1, 1.04, 3.0, 35.0):
                 audio = Path(directory) / "audio.wav"
                 with bridge.wave.open(str(audio), "wb") as output:
                     output.setnchannels(1)

@@ -40,6 +40,10 @@ const executable = path.join(
   ".venv",
   process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
 );
+if (spawnSync(executable, ["-c", "import sys; assert (3,12) <= sys.version_info[:2] <= (3,13)"], { stdio: "ignore" }).status !== 0) {
+  console.error("The existing .venv uses an incompatible Python. Rename .venv to keep a backup, then run npm run setup:local again with Python 3.12 or 3.13 installed.");
+  process.exit(1);
+}
 run(executable, [
   "-m",
   "pip",

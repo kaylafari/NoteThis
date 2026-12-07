@@ -45,6 +45,9 @@ jobs:
           name: notethis-speech-mac-arm64
           path: build/speech/
   portable-speech:
+    env:
+      # Only synthetic CI fixtures use dependency tracebacks; application errors stay redacted.
+      NOTETHIS_SPEECH_DEBUG: '1'
     strategy:
       fail-fast: false
       matrix:
