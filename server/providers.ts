@@ -236,7 +236,7 @@ function runProcess(
       // Only our own progress lines are forwarded, never arbitrary dependency stderr.
       for (const line of chunk.toString().split("\n"))
         if (
-          /^(Transcribed \d+ of \d+ seconds|Loading (?:transcription|speaker|Parakeet|Nemotron)[^\n]*|Diarizing[^\n]*)/.test(
+          /^(Transcribed \d+ of \d+ seconds|Loading (?:transcription|speaker|Parakeet|Nemotron)[^\n]*|Diarizing[^\n]*|Transcribing (?:with Parakeet|audio: window)[^\n]*|Identifying speakers with Nemotron 3[^\n]*|Identified speakers through \d+ seconds[^\n]*)/.test(
             line,
           )
         )

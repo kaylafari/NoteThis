@@ -9,7 +9,6 @@ import express from "express";
 import multer from "multer";
 import { z } from "zod";
 import path from "node:path";
-import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { rename, rm, access, copyFile, readFile } from "node:fs/promises";

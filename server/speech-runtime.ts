@@ -55,7 +55,7 @@ export function speechRuntimeInfo(
           : 220
         : id === "ultra"
           ? 1256
-          : 178;
+          : 179;
       return {
         supported:
           supported &&

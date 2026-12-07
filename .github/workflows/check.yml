@@ -60,3 +60,5 @@ jobs:
       - run: python -m pip check
       - run: python scripts/transcribe.py --probe --models-dir "${{ runner.temp }}/speech-probe"
       - run: python -m unittest discover -s tests -p 'test_speech_bridge.py'
+      - name: Transcribe sample with Redux and Nemotron
+        run: python scripts/test-speech-portable.py --models-dir "${{ runner.temp }}/speech-models"

@@ -72,7 +72,7 @@ New summaries use LaTeX formatting automatically. To update an older summary, op
 
 The updated source uses **Parakeet Ultra** for transcription and **Nemotron 3** to label speakers. Choose **Redux** in the welcome guide or Settings if you prefer a smaller model with lower accuracy. Both stay on your computer. **Ollama** provides local meeting notes and questions, or connect your own supported AI account.
 
-On Apple Silicon, the app automatically uses Core ML hardware acceleration: Ultra is about **630 MB**, Redux **220 MB**, plus **190 MB** for speaker labeling. Redux requires macOS 15; Ultra supports macOS 14. Windows x64 and Linux x64/ARM64 use the portable runtime with CUDA when available and CPU otherwise. Their model files are approximately **1,256 MB** for Ultra or **178 MB** for Redux, plus **397 MB** for Nemotron. These estimates exclude software dependencies and caches. Intel Macs are currently unsupported by the new speech runtime.
+On Apple Silicon, the app automatically uses Core ML hardware acceleration: Ultra is about **630 MB**, Redux **220 MB**, plus **190 MB** for speaker labeling. Redux requires macOS 15; Ultra supports macOS 14. Windows x64 and Linux x64/ARM64 use the portable runtime with CUDA when available and CPU otherwise. Their model files are approximately **1,256 MB** for Ultra or **179 MB** for Redux, plus **397 MB** for Nemotron. These estimates exclude software dependencies and caches. Intel Macs are currently unsupported by the new speech runtime.
 
 Choose **Prepare local AI** after selecting a model. Only preparation downloads model files; transcription uses the prepared files offline. Speaker labels identify up to eight voices within a recording; they do not automatically identify people's names.
 

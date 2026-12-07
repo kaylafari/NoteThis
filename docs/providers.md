@@ -5,7 +5,7 @@ The speech picker offers exactly **Ultra** (default, better accuracy) and **Redu
 | Host runtime | Ultra model | Redux model | Shared Nemotron model |
 | --- | --- | --- | --- |
 | Apple Silicon / Core ML | about 630 MB | about 220 MB | about 190 MB |
-| Windows x64 / Linux x64 or ARM64 | about 1,256 MB | about 178 MB | about 397 MB |
+| Windows x64 / Linux x64 or ARM64 | about 1,256 MB | about 179 MB | about 397 MB |
 
 These are approximate model-file sizes, not installed application size or RAM requirements. Core ML uses the Neural Engine/GPU; Ultra requires macOS 14 and Redux macOS 15. The portable runtime selects supported CUDA hardware or CPU automatically. Intel Macs are currently unsupported by the portable dependency distribution. Runtime metadata is determined by the backend host, never browser user-agent strings.
 
