@@ -62,6 +62,7 @@ struct Main {
         // JSON by reserving its descriptor before redirecting framework output.
         let output = FileHandle(fileDescriptor: dup(STDOUT_FILENO), closeOnDealloc: true)
         dup2(STDERR_FILENO, STDOUT_FILENO)
+        var stage = "reading options"
         do {
             let args = try Arguments(Array(CommandLine.arguments.dropFirst()))
             if args.mode == "probe" {
@@ -74,9 +75,22 @@ struct Main {
             let asrDirectory = cache.appendingPathComponent(repo.folderName, isDirectory: true)
             let diarizationDirectory = cache.appendingPathComponent(Repo.nemotron3Diarization.folderName, isDirectory: true)
             let config = Nemotron3Config.fast32
+            let asrConfiguration = AsrModels.defaultConfiguration()
+            // Sonoma's ANE runtime can load these graphs but fail/hang during
+            // prediction (E5RT error 10). Use Apple's GPU on macOS 14; newer
+            // systems retain FluidAudio's Neural Engine default. An explicit
+            // developer override supports diagnosing a specific device.
+            let computeOverride = ProcessInfo.processInfo.environment["NOTETHIS_SPEECH_COMPUTE"]
+            if computeOverride == "cpu" { asrConfiguration.computeUnits = .cpuOnly }
+            else if computeOverride == "gpu" { asrConfiguration.computeUnits = .cpuAndGPU }
+            else if computeOverride == "neural" { asrConfiguration.computeUnits = .cpuAndNeuralEngine }
+            else if #available(macOS 15, *) { /* Keep the Neural Engine default. */ }
+            else { asrConfiguration.computeUnits = .cpuAndGPU }
             if args.mode == "prepare" {
+                stage = "preparing speech models"
                 progress("Preparing Parakeet \(args.model.capitalized)…")
-                _ = try await AsrModels.downloadAndLoad(to: asrDirectory, version: version)
+                _ = try await AsrModels.downloadAndLoad(to: asrDirectory, configuration: asrConfiguration, version: version, encoderComputeUnits: asrConfiguration.computeUnits)
+                stage = "preparing speaker detection"
                 progress("Preparing Nemotron 3 speaker detection…")
                 _ = try await Nemotron3Models.loadFromHuggingFace(config: config, cacheDirectory: cache)
                 try emit(["ready": true], to: output)
@@ -84,8 +98,11 @@ struct Main {
             }
             // No network requests occur in check/transcribe: model preparation is
             // explicit, and interrupted downloads fail before touching the audio.
+            stage = "loading speech models"
             progress("Loading Parakeet \(args.model.capitalized)…")
-            let models = try AsrModels.loadLocal(from: asrDirectory, version: version)
+            let models = try AsrModels.loadLocal(from: asrDirectory, version: version, configuration: asrConfiguration, encoderComputeUnits: asrConfiguration.computeUnits)
+            stage = "loading speaker detection"
+            progress("Loading Nemotron 3…")
             let marker = try String(contentsOf: diarizationDirectory.appendingPathComponent(ModelNames.Nemotron3.weightsVersionFile), encoding: .utf8)
             guard marker.trimmingCharacters(in: .whitespacesAndNewlines) == ModelNames.Nemotron3.weightsVersion else {
                 throw SpeechError(message: "Nemotron 3 needs preparation. Open Settings → Local setup.")
@@ -104,6 +121,7 @@ struct Main {
                 try emit(["ready": true], to: output)
                 return
             }
+            stage = "reading audio"
             let audio = args.audio!
             let file = try AVAudioFile(forReading: audio)
             guard file.processingFormat.sampleRate == 16000, file.processingFormat.channelCount == 1 else {
@@ -111,6 +129,8 @@ struct Main {
             }
             let duration = Double(file.length) / 16000
             guard duration > 0 else { throw SpeechError(message: "The audio file is empty.") }
+            stage = "transcribing audio"
+            progress("Transcribing with Apple \(asrConfiguration.computeUnits == .cpuAndGPU ? "GPU" : asrConfiguration.computeUnits == .cpuOnly ? "CPU" : "Neural Engine")…")
             let manager = AsrManager()
             try await manager.loadModels(models)
             await manager.setWindowHandler { window in
@@ -127,6 +147,7 @@ struct Main {
             guard !words.isEmpty || result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw SpeechError(message: "Transcription did not return word timestamps. Retry the recording.")
             }
+            stage = "identifying speakers"
             progress("Identifying speakers with Nemotron 3…")
             let diarizer = Nemotron3Diarizer(config: config, models: diarizerModels)
             var probabilities: [Float] = []
@@ -146,7 +167,8 @@ struct Main {
             try emit(Transcript(segments: makeSegments(words: words, probabilities: probabilities), duration: duration), to: output)
         } catch {
             // Don't expose uploaded paths, download URLs, or environment secrets.
-            progress("NoteThis speech: " + ((error as? SpeechError)?.message ?? "Local speech processing failed. Prepare local AI in Settings, then retry; check free disk space and macOS compatibility."))
+            let code = (error as NSError).code
+            progress("NoteThis speech: " + ((error as? SpeechError)?.message ?? "Local speech processing failed while \(stage) (code \(code)). Prepare local AI in Settings, then retry; check free disk space and macOS compatibility."))
             exit(1)
         }
     }
