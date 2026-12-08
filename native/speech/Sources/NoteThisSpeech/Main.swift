@@ -86,13 +86,14 @@ struct Main {
             else if computeOverride == "neural" { asrConfiguration.computeUnits = .cpuAndNeuralEngine }
             else if #available(macOS 15, *) { /* Keep the Neural Engine default. */ }
             else { asrConfiguration.computeUnits = .cpuAndGPU }
+            let diarizationUnits: MLComputeUnits = computeOverride == nil ? .all : asrConfiguration.computeUnits
             if args.mode == "prepare" {
                 stage = "preparing speech models"
                 progress("Preparing Parakeet \(args.model.capitalized)…")
                 _ = try await AsrModels.downloadAndLoad(to: asrDirectory, configuration: asrConfiguration, version: version, encoderComputeUnits: asrConfiguration.computeUnits)
                 stage = "preparing speaker detection"
                 progress("Preparing Nemotron 3 speaker detection…")
-                _ = try await Nemotron3Models.loadFromHuggingFace(config: config, cacheDirectory: cache)
+                _ = try await Nemotron3Models.loadFromHuggingFace(config: config, cacheDirectory: cache, computeUnits: diarizationUnits)
                 try emit(["ready": true], to: output)
                 return
             }
@@ -109,7 +110,7 @@ struct Main {
             }
             let modelURL = diarizationDirectory.appendingPathComponent(config.hubSubdirectory).appendingPathComponent(config.modelFileName)
             let mlConfig = MLModelConfiguration()
-            mlConfig.computeUnits = .all
+            mlConfig.computeUnits = diarizationUnits
             let diarizationModel = try MLModel(contentsOf: modelURL, configuration: mlConfig)
             let silence = try Data(contentsOf: diarizationDirectory.appendingPathComponent(ModelNames.Nemotron3.silenceEmbeddingFile))
             guard silence.count == 512 * MemoryLayout<Float>.size else { throw SpeechError(message: "Nemotron 3 cache is incomplete. Prepare local AI again.") }

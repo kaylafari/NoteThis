@@ -85,6 +85,9 @@ def validate_transcript(value):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=("ultra", "redux"), default="redux")
     parser.add_argument("--models-dir", default=os.environ.get(
