@@ -9,6 +9,8 @@ The speech picker offers exactly **Ultra** (default, better accuracy) and **Redu
 
 These are approximate model-file sizes, not installed application size or RAM requirements. Core ML uses the Neural Engine/GPU; Ultra requires macOS 14 and Redux macOS 15. The portable runtime selects supported CUDA hardware or CPU automatically. Intel Macs are currently unsupported by the portable dependency distribution. Runtime metadata is determined by the backend host, never browser user-agent strings.
 
+On CPUs without Redux's optimized integer instructions, the portable runtime expands the same compressed weights in memory for ordinary CPU inference. The download stays small, but this fallback uses more RAM and runs slower than the optimized path. Redux's smaller download does not guarantee lower peak memory usage on every computer.
+
 Choose **Prepare local AI** after selecting a model. Only preparation may download weights; both transcription and model checks are offline. Interrupted preparation is retryable. Switching a model invalidates its ready status and does not delete the previous cache. Saved Whisper/cloud settings migrate to Ultra while recordings, transcripts, LLM preferences, and credentials remain in place. Retired cloud speech adapters remain internal compatibility code, but are not offered in Settings.
 
 Local audio is decoded with a file/pipe protocol allowlist into 16 kHz mono PCM. The native helper processes long audio with one persistent Nemotron speaker cache, and aligns each word to its strongest speaker activity. Low-confidence spans remain unlabeled. Both runtimes fail if required timestamps are absent rather than inventing karaoke timing. The original recording is retained if processing fails.

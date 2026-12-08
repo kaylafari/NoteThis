@@ -59,15 +59,50 @@ def snapshot(spec, online):
     )
 
 
+@contextlib.contextmanager
+def redux_cpu_compatibility(model, device):
+    """Use the same Redux weights on CPUs without Kestrel's packed kernel.
+
+    Kestrel 0.7.4 intentionally rejects its scalar packed path. Its documented
+    dense representation computes the same decoded weights with PyTorch, using
+    more RAM. Select that representation only while this one-model worker loads;
+    restore the selector even if loading fails. No package files are modified.
+    """
+    if model != "redux" or device != "cpu":
+        yield False
+        return
+    import torch
+    from importlib.metadata import version
+    from kestrel_kernels import ternary
+    if ternary.ternary_gemm_ready():
+        yield False
+        return
+    if version("kestrel-kernels") != "0.7.4":
+        raise RuntimeError("Redux CPU compatibility requires the pinned speech runtime")
+    original = ternary.resident_form
+
+    def compatible_form(target):
+        return "dense" if torch.device(target).type == "cpu" else original(target)
+
+    try:
+        ternary.resident_form = compatible_form
+        progress("Preparing Redux CPU compatibility mode (same download; more memory)…")
+        yield True
+    finally:
+        ternary.resident_form = original
+
+
 def load_speech(model, online=False):
     import torch
     import moondream as md
     local = snapshot(MODELS[model], online)
-    return md.photon(
-        MODELS[model][0], model_path=local, device=choose_device(torch),
-        dtype=torch.float32 if choose_device(torch) == "cpu" else torch.bfloat16,
-        cpu_threads=min(os.cpu_count() or 4, 8), single_pass_batch_capacity=1,
-    )
+    device = choose_device(torch)
+    with redux_cpu_compatibility(model, device):
+        return md.photon(
+            MODELS[model][0], model_path=local, device=device,
+            dtype=torch.float32 if device == "cpu" else torch.bfloat16,
+            cpu_threads=min(os.cpu_count() or 4, 8), single_pass_batch_capacity=1,
+        )
 
 
 def load_diarizer(online=False):

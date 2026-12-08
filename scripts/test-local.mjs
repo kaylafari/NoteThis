@@ -17,30 +17,30 @@ const request = async (route, init) => {
   return body;
 };
 try {
-  if (runtimeDir) {
-    await request("/local-setup", { method: "POST", headers, body: "{}" });
-    const deadline = Date.now() + 45 * 60_000;
-    let status;
-    let message = "";
-    do {
-      status = await request("/local-setup");
-      if (status.message !== message) console.log((message = status.message));
-      if (status.state !== "running") break;
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    } while (Date.now() < deadline);
-    assert.equal(status.state, "ready", status.message);
-  }
+  const settings = await request("/settings");
   await request("/settings", {
     method: "PUT",
     headers,
     body: JSON.stringify({
       local: {
-        whisperModel: "base",
-        pythonPath: runtimeDir ? ".venv/bin/python" : path.resolve(".venv/bin/python"),
+        ...settings.local,
         ollamaUrl: process.env.OLLAMA_HOST || "http://127.0.0.1:11434",
       },
     }),
   });
+  // Every smoke run has a fresh profile. Prepare explicitly: transcription is
+  // deliberately offline and must never silently download missing model files.
+  await request("/local-setup", { method: "POST", headers, body: "{}" });
+  const preparationDeadline = Date.now() + 45 * 60_000;
+  let status;
+  let message = "";
+  do {
+    status = await request("/local-setup");
+    if (status.message !== message) console.log((message = status.message));
+    if (status.state !== "running") break;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  } while (Date.now() < preparationDeadline);
+  assert.equal(status.state, "ready", status.message);
   const form = new FormData();
   form.set(
     "audio",

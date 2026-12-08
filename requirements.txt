@@ -1,6 +1,8 @@
 # Portable speech runtime (Windows/Linux). Apple Silicon uses FluidAudio.
 # Weights are pinned separately in scripts/transcribe.py and prepared in Settings.
 moondream==2.6.1
+# The scoped Redux CPU compatibility adapter is verified against this exact API.
+kestrel-kernels==0.7.4
 transformers==5.27.0
 torch==2.8.0
 av==18.1.1

@@ -19,6 +19,10 @@ The helper receives a required `--models-dir` within NoteThis's user data. Only
 `--prepare` downloads models. `--check` loads the existing ASR and diarization
 models offline, detecting missing/invalid bundles. `--probe` requires no models.
 Ultra requires macOS 14; Redux's compressed Core ML encoder requires macOS 15.
+Ultra uses Apple's GPU on macOS 14 to avoid observed Sonoma Neural Engine
+prediction errors; macOS 15 and later retain FluidAudio's Neural Engine default.
+Developers can isolate hardware-specific failures with
+`NOTETHIS_SPEECH_COMPUTE=cpu|gpu|neural`; this is not a user-facing setting.
 
 ```sh
 build/speech/notethis-speech --prepare --model ultra --models-dir /path/to/models

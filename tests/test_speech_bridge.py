@@ -121,5 +121,47 @@ class NemotronRuntimeContractTests(unittest.TestCase):
                 self.assertTrue(np.isfinite(probs).all())
 
 
+@unittest.skipUnless(importlib.util.find_spec("kestrel_kernels"), "portable runtime not installed")
+class ReduxCompatibilityTests(unittest.TestCase):
+    def test_missing_packed_kernel_uses_equivalent_dense_weights(self):
+        import torch
+        from kestrel_kernels import ternary
+        codes = (torch.arange(16 * 128).reshape(16, 128) % 3 - 1).to(torch.int8)
+        scales = torch.full((16, 1), 0.25, dtype=torch.float16)
+        weight = ternary.TernaryWeight(ternary.pack_codes(codes), scales, 128)
+        original = ternary.resident_form
+        with patch.object(ternary, "ternary_gemm_ready", return_value=False):
+            with bridge.redux_cpu_compatibility("redux", "cpu") as compatibility:
+                self.assertTrue(compatibility)
+                weight.materialize(torch.float32)
+        self.assertIs(ternary.resident_form, original)
+        self.assertEqual(weight.mode, "dense")
+        x = torch.arange(3 * 128, dtype=torch.float32).reshape(3, 128) / 1000
+        actual = ternary.ternary_linear_torch(x, weight)
+        expected = torch.nn.functional.linear(x, codes.float() * 0.25)
+        self.assertTrue(torch.allclose(actual, expected, atol=1e-6))
+
+    def test_selector_restores_after_failed_load(self):
+        from kestrel_kernels import ternary
+        original = ternary.resident_form
+        with patch.object(ternary, "ternary_gemm_ready", return_value=False):
+            with self.assertRaisesRegex(ValueError, "load failed"):
+                with bridge.redux_cpu_compatibility("redux", "cpu"):
+                    raise ValueError("load failed")
+        self.assertIs(ternary.resident_form, original)
+
+    def test_optimized_cpu_and_other_models_keep_original_selector(self):
+        from kestrel_kernels import ternary
+        original = ternary.resident_form
+        with patch.object(ternary, "ternary_gemm_ready", return_value=True):
+            with bridge.redux_cpu_compatibility("redux", "cpu") as compatibility:
+                self.assertFalse(compatibility)
+                self.assertIs(ternary.resident_form, original)
+        for model, device in (("ultra", "cpu"), ("redux", "cuda")):
+            with bridge.redux_cpu_compatibility(model, device) as compatibility:
+                self.assertFalse(compatibility)
+                self.assertIs(ternary.resident_form, original)
+
+
 if __name__ == "__main__":
     unittest.main()
