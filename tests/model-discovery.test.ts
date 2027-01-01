@@ -67,7 +67,11 @@ beforeEach(() => {
     },
   });
   fetchMock = vi.fn(async () => json(codexRows));
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
+    url.startsWith("https://api.github.com/repos/openai/codex/")
+      ? json({}, 503)
+      : fetchMock(url, init),
+  );
   vi.mocked(complete).mockReset();
   vi.mocked(complete).mockResolvedValue({
     content: [{ type: "text", text: "Fixture answer" }],
@@ -185,7 +189,7 @@ describe("connected model discovery", () => {
         models: [
           {
             slug:
-              new URL(url).searchParams.get("client_version") === "0.159.2"
+              new URL(url).searchParams.get("client_version") === "0.180.0"
                 ? "gpt-future-new"
                 : "gpt-legacy",
             visibility: "list",
@@ -201,6 +205,32 @@ describe("connected model discovery", () => {
       { force: true },
     );
     expect(result.models).toEqual(["gpt-future-new"]);
+  });
+  it("checks stable releases without credentials and refreshes only from the connected catalog", async () => {
+    connect();
+    const requests = vi.fn(async (url: string, init: RequestInit) => {
+      if (url.startsWith("https://api.github.com/"))
+        return json({
+          tag_name: "rust-v0.200.1",
+          draft: false,
+          prerelease: false,
+        });
+      return json({ models: [{ slug: "account-only", visibility: "list" }] });
+    });
+    vi.stubGlobal("fetch", requests);
+    const result = await discoverProviderModels(
+      "openai-codex",
+      "llm",
+      settings,
+      key,
+      { force: true },
+    );
+    expect(requests.mock.calls[0][1].headers).toBeUndefined();
+    expect(requests.mock.calls[0][1].credentials).toBe("omit");
+    expect(requests.mock.calls[1][0]).toBe(
+      "https://chatgpt.com/backend-api/codex/models?client_version=0.200.1",
+    );
+    expect(result.models).toEqual(["account-only"]);
   });
   it("never substitutes API credentials or bundled models for a missing ChatGPT connection", async () => {
     const result = await discoverProviderModels(

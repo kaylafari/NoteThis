@@ -12,7 +12,7 @@ Discovery confirms a source's catalog response. It does not guarantee sufficient
 
 ## Subscription catalog compatibility
 
-The existing ChatGPT browser sign-in adapter uses the Codex subscription catalog. That endpoint gates model visibility by `client_version`, so refreshing or reconnecting cannot reveal models hidden from an older protocol version. Keep `CODEX_DISCOVERY_VERSION` aligned with a verified current Codex client when updating the adapter; never fill in missing models from a guessed list. Version 0.4.2 updates that value from `0.154.0` to `0.159.2`. Forced refresh still performs a fresh authenticated request, and newly returned IDs do not need entries in the bundled registry.
+ChatGPT browser sign-in uses the account’s Codex catalog, which filters models by client version. On first lookup, after six hours, or when you click Refresh models, NoteThis checks the public stable Codex release number on GitHub. This anonymous request contains no credentials, meeting data or account details. Only the version number is used. If the check fails, NoteThis uses the last known version or its bundled baseline (0.180.0). The model list always comes directly from the connected account.
 
 The newer [Sign in with ChatGPT public catalog](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) is a different integration path. A live check with this installation's existing browser credentials returned HTTP 403 there, so this repair retains the working Codex endpoint rather than silently switching authentication flows.
 
