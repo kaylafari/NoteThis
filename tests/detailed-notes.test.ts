@@ -1,3 +1,4 @@
+import { GenerationLimitError } from "../server/generation-limit";
 import { expect, it, vi } from "vitest";
 vi.mock("../server/providers", () => ({ generateText: vi.fn() }));
 import { generateText } from "../server/providers";
@@ -15,7 +16,7 @@ it("uses all transcript sections as evidence and returns Markdown without an env
   }));
   const notes = await generateNotes(
     segments,
-    {} as any,
+    { llm: { provider: "ollama" } } as any,
     async () => undefined,
     () => {},
   );
@@ -37,9 +38,35 @@ it("reports empty model output instead of saving empty notes", async () => {
   await expect(
     generateNotes(
       [{ id: "s1", start: 0, end: 2, text: "Hello", words: [] }],
-      {} as any,
+      { llm: { provider: "ollama" } } as any,
       async () => undefined,
       () => {},
     ),
   ).rejects.toThrow("empty");
+});
+
+it("retries a truncated reply in smaller chunks without repeating a successful section", async () => {
+  const model = vi.mocked(generateText).mockReset();
+  model.mockImplementation(async (_system, prompt) => {
+    const markers = prompt.match(/\[s\d+\]/g) || [];
+    if (markers.length > 2) throw new GenerationLimitError();
+    return markers.join(" ");
+  });
+  const segments = Array.from({ length: 6 }, (_, i) => ({
+    id: "s" + i,
+    start: i,
+    end: i + 1,
+    words: [],
+    text: "a".repeat(1400),
+  }));
+  const result = await generateNotes(
+    segments,
+    { llm: { provider: "ollama" } } as any,
+    async () => undefined,
+    () => {},
+  );
+  expect(result.match(/\[s\d+\]/g)).toEqual(
+    segments.map((s) => "[" + s.id + "]"),
+  );
+  expect(model.mock.calls.filter((c) => c[1].includes("[s5]"))).toHaveLength(1);
 });

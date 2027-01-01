@@ -75,6 +75,17 @@ const record = (v: unknown): Item =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Item) : {};
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+function contextWindow(row: Item): number | undefined {
+  const value =
+    row.context_window ??
+    row.inputTokenLimit ??
+    row.max_context_length ??
+    row.context_length ??
+    record(record(row.capabilities).limits).max_context_window_tokens;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined;
+}
 const validId = (id: string) =>
   id.length > 0 && id.length <= 200 && !/[\s\x00-\x1f]/.test(id);
 export function clearModelDiscoveryCache() {
@@ -416,6 +427,7 @@ async function discover(
             id,
             {
               ...capabilities,
+              contextWindow: contextWindow(metadata.get(id)!),
               appWebSearch:
                 capabilities.webSearch === "supported" &&
                 supportsWebSearch(provider),
@@ -558,14 +570,7 @@ export async function resolveDiscoveredModel(
       : {}),
     reasoning: list(row.supported_reasoning_levels).length > 0,
     input: ["text"],
-    contextWindow: positive(
-      row.context_window ||
-        row.inputTokenLimit ||
-        row.max_context_length ||
-        row.context_length ||
-        limits.max_context_window_tokens,
-      32768,
-    ),
+    contextWindow: contextWindow(row) ?? 32768,
     maxTokens: positive(
       row.outputTokenLimit ||
         row.max_output_tokens ||

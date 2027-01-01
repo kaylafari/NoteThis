@@ -29,7 +29,9 @@ const settings: Settings = {
   oauthConnections: [],
 };
 let saved: Record<string, OAuthCredentials>;
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<
+  typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>
+>;
 const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status });
 const token = (account: string) =>
@@ -66,7 +68,9 @@ beforeEach(() => {
       saved = structuredClone(value);
     },
   });
-  fetchMock = vi.fn(async () => json(codexRows));
+  fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+    json(codexRows),
+  );
   vi.stubGlobal("fetch", (url: string, init: RequestInit) =>
     url.startsWith("https://api.github.com/repos/openai/codex/")
       ? json({}, 503)
@@ -168,6 +172,7 @@ describe("connected model discovery", () => {
       models: ["gpt-fixture-new", "gpt-fixture-other"],
       defaultModel: "gpt-fixture-new",
     });
+    expect(result.capabilities?.["gpt-fixture-new"].contextWindow).toBe(250000);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
       `https://chatgpt.com/backend-api/codex/models?client_version=${CODEX_DISCOVERY_VERSION}`,
@@ -374,9 +379,9 @@ describe("connected model discovery", () => {
         source: "account",
         models: ["gpt-test-chat"],
       });
-      expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe(
-        "Bearer fixture-api-key",
-      );
+      expect(
+        new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization"),
+      ).toBe("Bearer fixture-api-key");
     },
   );
   it.each(["openai", "groq", "mistral"])(
@@ -427,10 +432,12 @@ describe("connected model discovery", () => {
     expect(
       (await discoverProviderModels("google", "llm", settings, key)).models,
     ).toEqual(["gemini-new-flash", "gemini-new-pro"]);
-    expect(fetchMock.mock.calls[0][1].headers["x-goog-api-key"]).toBe(
-      "fixture-api-key",
-    );
-    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
+    expect(
+      new Headers(fetchMock.mock.calls[0][1].headers).get("x-goog-api-key"),
+    ).toBe("fixture-api-key");
+    expect(
+      new Headers(fetchMock.mock.calls[0][1].headers).get("Authorization"),
+    ).toBeNull();
   });
   it("paginates Anthropic with API version and key headers", async () => {
     fetchMock.mockImplementation(async (url: string) =>
