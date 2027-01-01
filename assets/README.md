@@ -6,7 +6,7 @@
 
 ## NoteThis identity
 
-`notethis-artwork.png` is the approved white fountain-pen nib on a purple gradient. `notethis-icon.svg` wraps that artwork in a macOS rounded-square mask; `notethis-icon.png` and `notethis.icns` are generated application icons.
+`notethis-artwork.png` is the approved white fountain-pen nib on a softer purple gradient. It includes the rounded tile, outline and transparent margins. The SVG references the full artwork. The build scales it directly into `notethis-icon.png` and `notethis.icns` to preserve the spacing.
 
 `notethis-mark.png` is the transparent nib used beside the app name. The interface uses its alpha channel as a CSS mask with a uniform gray fill, so the mark stays flat and has no background. Vite bundles the mark with the interface.
 

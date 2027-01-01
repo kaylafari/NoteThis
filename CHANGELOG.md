@@ -1,5 +1,11 @@
 # NoteThis changelog
 
+## 0.5.11
+
+### Changed
+
+- Updated the NoteThis icon with a smaller white fountain pen nib and a softer, less saturated purple gradient.
+
 ## 0.5.10
 
 ### Fixed
