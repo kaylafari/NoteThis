@@ -4225,6 +4225,33 @@ textarea::placeholder {
 }
 
 /* Update notices stay compact and never cover the recording controls. */
+.update-popup {
+  position: fixed;
+  top: 52px;
+  right: 20px;
+  z-index: 115;
+  width: min(370px, calc(100vw - 40px));
+  padding: 20px;
+  border: 1px solid #dedbe2;
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  background: white;
+  box-shadow: 0 8px 32px rgb(30 17 42 / 14%);
+  -webkit-app-region: no-drag;
+}
+.update-popup h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.update-popup p {
+  margin: 8px 0 18px;
+  color: #55515a;
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+.update-popup .update-actions {
+  justify-content: flex-end;
+}
 .update-banner {
   display: flex;
   gap: 16px;

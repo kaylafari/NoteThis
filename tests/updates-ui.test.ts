@@ -68,6 +68,31 @@ test("update UI handles available, busy, downloaded, and failed updates", async 
           document.querySelector(".update-banner") &&
           document.body.innerText.includes("Could not verify update"),
       );
+      w.mount(true, true);
+      w.emit({ status: "available", version: "0.5.10", error: undefined });
+      await wait(() => !document.querySelector(".update-banner"));
+      if (document.querySelector(".update-popup"))
+        throw Error("Interrupted a recording");
+      w.mount(false, true);
+      await wait(
+        () => document.querySelector(".update-popup") && button("Later"),
+      );
+      const previous = w.actions.length;
+      button("Later")!.click();
+      await wait(() => !document.querySelector(".update-popup"));
+      w.emit({ status: "available", version: "0.5.10" });
+      await new Promise((r) => setTimeout(r, 50));
+      if (
+        w.actions.length !== previous ||
+        document.querySelector(".update-popup")
+      )
+        throw Error("Dismissal was ignored");
+      w.emit({ status: "available", version: "0.5.11" });
+      await wait(() => button("Download update"));
+      button("Download update")!.click();
+      await wait(() => document.body.innerText.includes("Downloading"));
+      if (w.actions.length !== previous + 1 || w.actions.at(-1) !== "download")
+        throw Error("Incorrect popup download action");
       return true;
     };
     await writeFile(

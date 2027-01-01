@@ -153,6 +153,45 @@ export function UpdatesPanel({ busy = false }: { busy?: boolean }) {
 }
 export function UpdateBanner({ busy = false }: { busy?: boolean }) {
   const { state, act } = useUpdates();
+  const [dismissed, setDismissed] = useState<string>();
+  if (state.status === "available" && state.version) {
+    if (busy || dismissed === state.version) return null;
+    const dismiss = () => setDismissed(state.version);
+    return (
+      <aside
+        className="update-popup"
+        role="dialog"
+        aria-labelledby="update-popup-title"
+        aria-describedby="update-popup-detail"
+        onKeyDown={(event) => {
+          if (event.key === "Escape") dismiss();
+        }}
+      >
+        <h3 id="update-popup-title" role="status">
+          {message(state)}
+        </h3>
+        <p id="update-popup-detail">
+          {state.native
+            ? "Download now and restart when you’re ready. Your recordings and notes stay in place."
+            : "Download the installer to update NoteThis. Your recordings and notes stay in place."}
+        </p>
+        {state.error && <p role="alert">{state.error}</p>}
+        <div className="update-actions">
+          <button type="button" className="button secondary" onClick={dismiss}>
+            Later
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => void act("download")}
+          >
+            <ArrowDownToLine size={15} aria-hidden="true" />
+            {state.native ? "Download update" : "Download installer"}
+          </button>
+        </div>
+      </aside>
+    );
+  }
   if (
     !["available", "downloading", "ready", "restarting"].includes(
       state.status,
