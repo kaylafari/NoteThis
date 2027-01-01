@@ -17,6 +17,8 @@ it("sends a discovered ID through the actual pi-ai Codex adapter and parses its 
     oauthConnections: [],
   };
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith("https://api.github.com/"))
+      return new Response(null, { status: 503 });
     if (url.includes("/models?"))
       return new Response(
         JSON.stringify({
@@ -89,5 +91,5 @@ it("sends a discovered ID through the actual pi-ai Codex adapter and parses its 
   expect(result.content).toContainEqual(
     expect.objectContaining({ type: "text", text: "Fixture response" }),
   );
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
 });

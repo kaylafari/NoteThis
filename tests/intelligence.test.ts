@@ -209,23 +209,70 @@ describe("bounded long-meeting intelligence", () => {
     assertBudgets();
     expect(model.mock.calls.length).toBeLessThan(100);
   });
-  it("fails explicitly if a model refuses to shorten partial notes instead of truncating sections", async () => {
+  it("falls back to ordered section summaries when reduction stalls", async () => {
     const long = Array.from({ length: 30 }, (_, i) => ({
-      id: `s${i}`,
+      id: "s" + i,
       start: i,
       end: i + 1,
       text: "Evidence. ".repeat(150),
       words: [],
     }));
-    model.mockImplementation(async (_system, prompt) =>
-      prompt.includes("TRANSCRIPT SECTION:")
-        ? "Repeated notes. ".repeat(1_000)
-        : prompt.split("ALL NOTES IN THIS GROUP:\n")[1],
+    model.mockImplementation(async (_system, prompt) => {
+      if (prompt.includes("TRANSCRIPT SECTION:"))
+        return "Repeated notes. ".repeat(500);
+      if (prompt.includes("ALL NOTES IN THIS GROUP:"))
+        return prompt.split("ALL NOTES IN THIS GROUP:\n")[1];
+      return JSON.stringify({
+        summary: prompt.match(/\[s\d+\]/g)?.join(" "),
+        decisions: ["Agreed"],
+        actions: [],
+      });
+    });
+    const result = await summarize(long, settings, getKey, () => {});
+    expect(result.summary.match(/\[s\d+\]/g)).toEqual(
+      long.map((s) => "[" + s.id + "]"),
     );
-    await expect(summarize(long, settings, getKey, () => {})).rejects.toThrow(
-      "no transcript sections were discarded",
-    );
+    expect(result.decisions).toEqual(["Agreed"]);
+    expect(model.mock.calls.length).toBeLessThan(60);
     assertBudgets();
+  });
+  it("sends a 93-minute-sized transcript once per task with the connected model's context", async () => {
+    const large = {
+      ...settings,
+      llm: { provider: "openai-codex", model: "large", baseUrl: "" },
+    };
+    vi.mocked(discoverProviderModels).mockResolvedValue({
+      provider: "openai-codex",
+      kind: "llm",
+      source: "account",
+      models: ["large"],
+      message: "",
+      capabilities: {
+        large: {
+          contextWindow: 272000,
+          outputModalities: null,
+          webSearch: "unknown",
+        },
+      },
+    });
+    const long = Array.from({ length: 1106 }, (_, i) => ({
+      id: "s" + i,
+      start: i * 5,
+      end: i * 5 + 4,
+      text: "Meeting detail. ".repeat(5),
+      words: [],
+    }));
+    model
+      .mockResolvedValueOnce(
+        JSON.stringify({ summary: "Overview", actions: [], decisions: [] }),
+      )
+      .mockResolvedValueOnce("# Detailed notes");
+    await summarize(long, large, getKey, () => {});
+    const { generateNotes } = await import("../server/notes");
+    await generateNotes(long, large, getKey, () => {});
+    expect(model).toHaveBeenCalledTimes(2);
+    for (const [, prompt] of model.mock.calls)
+      expect(prompt).toContain(transcriptText(long));
   });
   it("does not silently omit a section whose extraction returns no content", async () => {
     model.mockResolvedValue("");

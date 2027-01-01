@@ -27,15 +27,71 @@ const TTL = 60_000;
 // Public protocol reference: openai/codex codex-rs/codex-api/src/endpoint/models.rs.
 // Catalog visibility is version-gated. Keep this protocol version aligned with
 // a verified current Codex client; originator matches pi-ai's generation adapter.
-export const CODEX_DISCOVERY_VERSION = "0.159.2";
+export const CODEX_DISCOVERY_VERSION = "0.180.0";
+let catalogVersion = CODEX_DISCOVERY_VERSION;
+let nextVersionCheck = 0;
+let checkingVersion: Promise<string> | undefined;
+// GitHub only receives an anonymous request for the stable release number.
+// Never use a release's URLs, assets or model names, or send it account headers.
+async function codexCatalogVersion(force: boolean) {
+  if (checkingVersion) return checkingVersion;
+  if (!force && Date.now() < nextVersionCheck) return catalogVersion;
+  checkingVersion = (async () => {
+    try {
+      const response = await fetch(
+        "https://api.github.com/repos/openai/codex/releases/latest",
+        {
+          redirect: "error",
+          credentials: "omit",
+          signal: AbortSignal.timeout(2500),
+        },
+      );
+      if (!response.ok) {
+        await response.body?.cancel();
+        return catalogVersion;
+      }
+      const release = await response.json();
+      const stable = /^rust-v(0\.\d{1,5}\.\d{1,5})$/.exec(release.tag_name);
+      if (
+        stable &&
+        release.prerelease === false &&
+        release.draft === false &&
+        stable[1].localeCompare(catalogVersion, "en", { numeric: true }) > 0
+      )
+        catalogVersion = stable[1];
+    } catch {
+      // The bundled version also works when the public release service is unreachable.
+    }
+    return catalogVersion;
+  })();
+  try {
+    return await checkingVersion;
+  } finally {
+    nextVersionCheck = Date.now() + 6 * 3600_000;
+    checkingVersion = undefined;
+  }
+}
 const record = (v: unknown): Item =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Item) : {};
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+function contextWindow(row: Item): number | undefined {
+  const value =
+    row.context_window ??
+    row.inputTokenLimit ??
+    row.max_context_length ??
+    row.context_length ??
+    record(record(row.capabilities).limits).max_context_window_tokens;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined;
+}
 const validId = (id: string) =>
   id.length > 0 && id.length <= 200 && !/[\s\x00-\x1f]/.test(id);
 export function clearModelDiscoveryCache() {
   cache.clear();
+  nextVersionCheck = 0;
+  catalogVersion = CODEX_DISCOVERY_VERSION;
 }
 
 async function credentialFor(
@@ -79,6 +135,7 @@ async function endpointFor(
   kind: "llm" | "stt",
   settings: Settings,
   auth: Credential,
+  force: boolean,
 ) {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (auth.key) headers.Authorization = `Bearer ${auth.key}`;
@@ -98,7 +155,7 @@ async function endpointFor(
     headers["chatgpt-account-id"] = account;
     headers.originator = "pi";
     return {
-      url: `https://chatgpt.com/backend-api/codex/models?client_version=${CODEX_DISCOVERY_VERSION}`,
+      url: `https://chatgpt.com/backend-api/codex/models?client_version=${await codexCatalogVersion(force)}`,
       headers,
     };
   }
@@ -291,7 +348,7 @@ async function discover(
     );
   let endpoint: Awaited<ReturnType<typeof endpointFor>>;
   try {
-    endpoint = await endpointFor(provider, kind, settings, auth);
+    endpoint = await endpointFor(provider, kind, settings, auth, force);
   } catch (error) {
     return fallback(
       error instanceof Error
@@ -370,6 +427,7 @@ async function discover(
             id,
             {
               ...capabilities,
+              contextWindow: contextWindow(metadata.get(id)!),
               appWebSearch:
                 capabilities.webSearch === "supported" &&
                 supportsWebSearch(provider),
@@ -512,14 +570,7 @@ export async function resolveDiscoveredModel(
       : {}),
     reasoning: list(row.supported_reasoning_levels).length > 0,
     input: ["text"],
-    contextWindow: positive(
-      row.context_window ||
-        row.inputTokenLimit ||
-        row.max_context_length ||
-        row.context_length ||
-        limits.max_context_window_tokens,
-      32768,
-    ),
+    contextWindow: contextWindow(row) ?? 32768,
     maxTokens: positive(
       row.outputTokenLimit ||
         row.max_output_tokens ||

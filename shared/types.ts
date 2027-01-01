@@ -108,6 +108,7 @@ export type OAuthState = {
 };
 
 export type ModelCapabilities = {
+  contextWindow?: number;
   /** Null means the connected provider did not report output modalities. */
   outputModalities: string[] | null;
   webSearch: "supported" | "unsupported" | "unknown";

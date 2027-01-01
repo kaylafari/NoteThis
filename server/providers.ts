@@ -1,4 +1,5 @@
 import { speechCommand, type SpeechCommandOptions } from "./speech-runtime.js";
+import { GenerationLimitError } from "./generation-limit.js";
 import { spawn } from "node:child_process";
 import { missingOllamaModelMessage } from "../shared/ollama.js";
 import { resolvePythonPath, resolveRuntimeBinary } from "./local-setup.js";
@@ -907,6 +908,7 @@ export async function generateText(
         throw new Error(missingOllamaModelMessage(modelId, base));
       throw error;
     }
+    if (data.done_reason === "length") throw new GenerationLimitError();
     const result = str(obj(data.message).content).trim();
     if (!result)
       throw new Error(
@@ -973,6 +975,14 @@ export async function generateText(
         maxRetries: 1,
       },
     );
+    if (
+      answer.stopReason === "length" ||
+      (answer.stopReason === "error" &&
+        /context_length_exceeded|maximum context length|exceeds (?:the )?context window|input (?:is )?too long/i.test(
+          answer.errorMessage ?? "",
+        ))
+    )
+      throw new GenerationLimitError();
     if (answer.stopReason === "error" || answer.stopReason === "aborted")
       throw new Error("Provider failure");
     const text = answer.content
@@ -982,7 +992,8 @@ export async function generateText(
       .trim();
     if (!text) throw new Error("Empty response");
     return text;
-  } catch {
+  } catch (error) {
+    if (error instanceof GenerationLimitError) throw error;
     throw new Error(
       `${provider} could not generate an answer. Check your selected model, credentials, quota, and connectivity, then try again.`,
     );
